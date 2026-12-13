@@ -16,7 +16,8 @@ export function StandingsPanel({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[12px] text-slate-600">
-          {rows.length} member{rows.length === 1 ? "" : "s"} · {league.weeks.length} week
+          {rows.length} {league.format === "Doubles" ? "team" : "member"}
+          {rows.length === 1 ? "" : "s"} · {league.weeks.length} week
           {league.weeks.length === 1 ? "" : "s"} · sorted by points, then ringer percent
         </p>
         <div className="flex flex-wrap gap-2">
@@ -36,10 +37,13 @@ export function StandingsPanel({
           <thead>
             <tr className="bg-slate-100 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">
               <th className="w-10 px-2 py-2">Pos</th>
-              <th className="px-3 py-2 text-left">Name</th>
+              <th className="px-3 py-2 text-left">
+                {league.format === "Doubles" ? "Team" : "Name"}
+              </th>
               <th className="w-14 px-2 py-2">Div</th>
-              <th className="w-20 px-2 py-2">Card #</th>
+              <th className="w-24 px-2 py-2">Card #</th>
               <th className="w-14 px-2 py-2 text-right">Wks</th>
+              <th className="w-14 px-2 py-2 text-right">Gms</th>
               <th className="w-16 px-2 py-2 text-right">Pts</th>
               <th className="w-14 px-2 py-2 text-right">Won</th>
               <th className="w-14 px-2 py-2 text-right">Lost</th>
@@ -53,14 +57,20 @@ export function StandingsPanel({
           <tbody>
             {rows.map((row, index) => (
               <tr
-                key={row.member.id}
-                className={`border-t border-slate-200 ${row.member.active ? "" : "opacity-45"}`}
+                key={row.key}
+                className={`border-t border-slate-200 ${row.active ? "" : "opacity-45"}`}
               >
                 <td className="px-2 py-2 text-center text-slate-500">{index + 1}</td>
-                <td className="px-3 py-2 font-medium">{row.member.name}</td>
-                <td className="px-2 py-2 text-center">{row.member.division}</td>
-                <td className="px-2 py-2 text-center tabular-nums">{row.member.cardNumber}</td>
+                <td className="px-3 py-2">
+                  <span className="font-medium">{row.name}</span>
+                  {row.partners ? (
+                    <span className="mt-0.5 block whitespace-nowrap text-[11px] text-slate-500">{row.partners}</span>
+                  ) : null}
+                </td>
+                <td className="px-2 py-2 text-center">{row.division}</td>
+                <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums">{row.cardNumber}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{row.weeks}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{row.games}</td>
                 <td className="px-2 py-2 text-right font-semibold tabular-nums">{row.points}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{row.won}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{row.lost}</td>
@@ -73,7 +83,7 @@ export function StandingsPanel({
             ))}
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={13} className="px-3 py-10 text-center text-sm text-slate-500">
+                <td colSpan={14} className="px-3 py-10 text-center text-sm text-slate-500">
                   No member yet.
                 </td>
               </tr>
@@ -85,6 +95,9 @@ export function StandingsPanel({
       <p className="text-[11px] leading-5 text-slate-500">
         Final ringer percent is the season ringers over shoes. A member with no night yet shows
         the entering average.
+        {league.format === "Doubles"
+          ? " In doubles one row is a team: the partners' points, ringers and shoes add up, and a win or a loss counts once."
+          : ""}
       </p>
     </div>
   );

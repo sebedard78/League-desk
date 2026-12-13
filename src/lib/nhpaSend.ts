@@ -6,7 +6,7 @@
  * class, rank, wins and losses are null for a league, and `PrevGamePercent` is
  * always null. A league's totals are summed from the weekly scores.
  */
-import { standings, type League } from "./league";
+import { memberTotals, type League } from "./league";
 
 export type SendPlayer = {
   PlayerID: string;
@@ -46,14 +46,17 @@ export function checkCodes(eventId: string, token: string): string | null {
 /**
  * One row per active member with at least one night, in standings order.
  *
+ * A doubles league stands its teams up on the table, but eShoe takes a card
+ * number per player, so the post stays one row per member.
+ *
  * HSMaster sums `LeagueScores` for shoes, ringers and points and sends the high
  * game from `PlayerScores`. Here the season totals and the best game come from
  * the same weekly rows, so the post always matches the printed sheet.
  */
 export function buildPayload(league: League, eventId: string, token: string): SendPayload {
-  const rows = standings(league).filter(
-    (row) => row.member.active && (row.weeks > 0 || row.member.highGamePoints > 0),
-  );
+  const rows = memberTotals(league)
+    .filter((row) => row.member.active && (row.weeks > 0 || row.member.highGamePoints > 0))
+    .sort((a, b) => b.points - a.points || a.member.name.localeCompare(b.member.name));
 
   return {
     EventID: eventId.trim(),

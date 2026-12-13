@@ -8,7 +8,7 @@ import { SendPanel } from "@/components/SendPanel";
 import { SetupPanel } from "@/components/SetupPanel";
 import { StandingsPanel } from "@/components/StandingsPanel";
 import { WeeksPanel } from "@/components/WeeksPanel";
-import { dayLabel } from "@/lib/league";
+import { dayLabel, standings } from "@/lib/league";
 import { useChangeLeague, useLeague } from "@/lib/leagueStore";
 
 type Tab = "setup" | "members" | "weeks" | "standings" | "send";
@@ -89,7 +89,10 @@ export default function LeaguePage() {
             league.club,
             [league.city, league.state].filter(Boolean).join(", "),
             `${league.format} · ${league.shoesPerGame} shoes`,
-            `${league.members.length} member${league.members.length === 1 ? "" : "s"} · ${league.weeks.length} week${league.weeks.length === 1 ? "" : "s"}`,
+            league.format === "Doubles"
+              ? `${standings(league).length} team${standings(league).length === 1 ? "" : "s"} · ${league.members.length} players`
+              : `${league.members.length} member${league.members.length === 1 ? "" : "s"}`,
+            `${league.weeks.length} week${league.weeks.length === 1 ? "" : "s"}`,
           ]
             .filter(Boolean)
             .join(" · ")}

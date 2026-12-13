@@ -25,6 +25,7 @@ type LphcPlayer = {
   category?: string;
   cardNo?: string;
   cardNumber?: string;
+  teamName?: string;
   members?: (LphcPlayer | string)[];
 };
 
@@ -127,17 +128,21 @@ export function readLphcBackup(text: string): League[] {
     if (!Array.isArray(roster) && modeGames.length === 0) continue;
 
     const members: LeagueMember[] = [];
-    const memberFor = (raw: LphcPlayer) => {
+    const memberFor = (raw: LphcPlayer, team = "") => {
       const name = (raw.name ?? "").trim();
       const key = nameKey(name);
       if (!name || JUNK.has(key)) return null;
       const held = members.find((member) => nameKey(member.name) === key);
-      if (held) return held;
+      if (held) {
+        if (team && !held.team) held.team = team;
+        return held;
+      }
       const member: LeagueMember = {
         id: `lphc-${mode.toLowerCase()}-${slug(key)}`,
         name,
         cardNumber: String(raw.cardNo ?? raw.cardNumber ?? "").trim(),
         division: String(raw.category ?? "").trim(),
+        team,
         startAverage: Number(raw.startAvg ?? raw.startAverage ?? 0) || 0,
         highGamePoints: 0,
         highGameRingers: 0,
@@ -150,9 +155,11 @@ export function readLphcBackup(text: string): League[] {
     for (const entry of Array.isArray(roster) ? roster : []) {
       if (!entry) continue;
       if (Array.isArray(entry.members)) {
-        // A doubles team: the team is not a member, its two players are.
+        // A doubles team: the team is not a member, its two players are. The
+        // team name stays on each player, so the table shows one row a team.
+        const team = String(entry.teamName ?? entry.name ?? "").trim();
         for (const player of entry.members) {
-          memberFor(typeof player === "string" ? { name: player } : player);
+          memberFor(typeof player === "string" ? { name: player } : player, team);
         }
       } else {
         memberFor(entry);
@@ -188,6 +195,8 @@ export function readLphcBackup(text: string): League[] {
         score.points += points;
         score.ringers += ringers;
         score.shoes += row.isNoShow ? 0 : thrown;
+        // One history row is one game, and a night holds up to three.
+        if (!row.isNoShow) score.games += 1;
         const result = String(row.result ?? "").toUpperCase();
         if (result === "W") score.won += 1;
         else if (result === "L") score.lost += 1;
@@ -207,6 +216,10 @@ export function readLphcBackup(text: string): League[] {
       });
     }
     weeks.sort((a, b) => a.date.localeCompare(b.date));
+    // The nights read "Week 1", "Week 2"… once they are in date order.
+    weeks.forEach((week, index) => {
+      week.label = `Week ${index + 1}`;
+    });
 
     if (members.length === 0) continue;
 
