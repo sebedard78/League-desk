@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+/* League Desk is its own program: a pale green page, white panels and one
+   deep green accent, so it never reads as the tournament desk. */
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #eef4f1;
+  color: #0f172a;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* One look for the small controls, so no page invents its own. */
+.ld-input {
+  width: 100%;
+  border: 1px solid #cbd5d1;
+  background: #fff;
+  padding: 0.5rem 0.625rem;
+  font-size: 0.875rem;
+  color: #0f172a;
+  outline: none;
+}
+
+.ld-input:focus {
+  border-color: #047857;
+  box-shadow: 0 0 0 1px #047857;
+}
+
+.ld-input[type="number"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ld-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 0.375rem;
+}
+
+/* Print: plain black on white, one sheet at a time. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .print-sheet {
+    color: #000;
+    background: #fff;
+    font-family: Arial, Helvetica, sans-serif;
+    padding: 0;
+  }
+
+  .print-sheet table {
+    page-break-inside: auto;
+  }
+
+  .print-sheet tr {
+    page-break-inside: avoid;
+  }
+}
+
+@page {
+  size: letter portrait;
+  margin: 12mm;
+}
