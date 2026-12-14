@@ -112,7 +112,11 @@ async function keepHandle(handle: DirHandle | null): Promise<void> {
   db.close();
 }
 
+/** The folder picked in this visit, in case the browser will not keep the handle. */
+let liveHandle: DirHandle | null = null;
+
 async function heldHandle(): Promise<DirHandle | null> {
+  if (liveHandle) return liveHandle;
   const db = await openDb();
   const handle = await new Promise<DirHandle | null>((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
@@ -159,7 +163,9 @@ export async function chooseFolder(): Promise<void> {
     const ok = await allowed(handle, true);
     if (!ok) throw new Error("The folder was not allowed. The copy was not made.");
     const bytes = await writeBook(handle);
-    await keepHandle(handle);
+    liveHandle = handle;
+    // A browser that will not keep the handle still saves for this visit.
+    await keepHandle(handle).catch(() => {});
     write({
       folderName: handle.name,
       lastSavedAt: Date.now(),
@@ -199,6 +205,7 @@ export async function saveToFolderNow(): Promise<void> {
 }
 
 export async function stopFolderCopy(): Promise<void> {
+  liveHandle = null;
   await keepHandle(null).catch(() => {});
   write({ folderName: "", lastSavedAt: null, lastBytes: 0, lastError: "", needsPermission: false });
 }
