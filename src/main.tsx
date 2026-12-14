@@ -1,7 +1,7 @@
 import React, { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
-import { DriveAutoSave } from "./components/DriveAutoSave";
+import { BackupAutoSave } from "./components/BackupAutoSave";
 import "./index.css";
 
 const Leagues = lazy(() => import("./pages/Leagues"));
@@ -14,7 +14,7 @@ function Loading() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
-      <DriveAutoSave />
+      <BackupAutoSave />
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<Navigate to="/leagues" replace />} />
