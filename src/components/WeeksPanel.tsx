@@ -8,6 +8,7 @@ import {
   createWeek,
   dayLabel,
   gamesOf,
+  regularGames,
   type GameResult,
   type GameScore,
   type League,
@@ -96,7 +97,7 @@ export function WeeksPanel({
 
   const addGame = (memberId: string) => {
     const games = gamesOf(week?.scores[memberId]);
-    if (games.length >= GAMES_PER_NIGHT) return;
+    if (regularGames(games) >= GAMES_PER_NIGHT) return;
     setGames(memberId, [...games, blankGame(league.shoesPerGame)]);
   };
 
@@ -142,7 +143,7 @@ export function WeeksPanel({
                 {member.cardNumber ? (
                   <span className="ml-2 text-[11px] text-slate-500">#{member.cardNumber}</span>
                 ) : null}
-                {games.length < GAMES_PER_NIGHT ? (
+                {regularGames(games) < GAMES_PER_NIGHT ? (
                   <button
                     onClick={() => addGame(member.id)}
                     className="mt-1 flex cursor-pointer items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-700 hover:text-emerald-900"
@@ -158,6 +159,14 @@ export function WeeksPanel({
               <>
                 <td className="px-1 py-1 text-center text-[11px] tabular-nums text-slate-500">
                   {index + 1}
+                  {game.playoff ? (
+                    <span
+                      className="ml-0.5 font-semibold text-emerald-700"
+                      title="Playoff game: extra, so not under the three-game limit"
+                    >
+                      P
+                    </span>
+                  ) : null}
                 </td>
                 <td className="px-1 py-1">
                   <NumberInput
@@ -321,7 +330,8 @@ export function WeeksPanel({
 
           <p className="max-w-2xl text-[11px] leading-5 text-slate-500">
             Each game is one row: its own points, ringers, shoes and win or loss. A night holds
-            up to {GAMES_PER_NIGHT} games. A new game starts with {league.shoesPerGame} shoes.
+            up to {GAMES_PER_NIGHT} league games. A playoff game is extra, so it sits after them
+            and is marked P. A new game starts with {league.shoesPerGame} shoes.
             A no-show is a loss with 0 shoes. Import games CSV reads the games file
             LPHC-STATS writes for a date range: one row is one game, and each date becomes a
             night.

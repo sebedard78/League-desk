@@ -8,10 +8,15 @@
  * A game lands on the night of its date. A night already in the book keeps its
  * games; the file is read as the full record of that night, so the rows already
  * held are not added again and only the rest go on.
+ *
+ * A playoff row comes in as a playoff game, after the league games of its night.
+ * It is extra, so it does not count toward the three-game limit. A tournament row
+ * is left out.
  */
 import {
   GAMES_PER_NIGHT,
   blankScore,
+  regularGames,
   type GameResult,
   type League,
   type LeagueMember,
@@ -31,6 +36,8 @@ export type CsvGame = {
   result: GameResult;
   /** `Singles`, `Doubles`, or empty when the file does not say. */
   format: "" | "Singles" | "Doubles";
+  /** A playoff game: extra, so not under the three-game limit. */
+  playoff: boolean;
 };
 
 export type CsvRead = {
@@ -38,7 +45,7 @@ export type CsvRead = {
   /** The header cells the file was read with. */
   headers: string[];
   /** Rows left out before they reached the book. */
-  skipped: { playoff: number; noPlayer: number; noDate: number };
+  skipped: { tournament: number; noPlayer: number; noDate: number };
 };
 
 type Field =
@@ -217,7 +224,7 @@ export function readGamesCsv(text: string): CsvRead {
   const columns = found;
   const header = rows[headerAt];
   const games: CsvGame[] = [];
-  const skipped = { playoff: 0, noPlayer: 0, noDate: 0 };
+  const skipped = { tournament: 0, noPlayer: 0, noDate: 0 };
 
   const cell = (row: string[], field: Field) => {
     const at = columns[field];
@@ -225,8 +232,8 @@ export function readGamesCsv(text: string): CsvRead {
   };
 
   for (const row of rows.slice(headerAt + 1)) {
-    if (isYes(cell(row, "playoff")) || isYes(cell(row, "tournament"))) {
-      skipped.playoff += 1;
+    if (isYes(cell(row, "tournament"))) {
+      skipped.tournament += 1;
       continue;
     }
 
@@ -265,6 +272,7 @@ export function readGamesCsv(text: string): CsvRead {
       shoes: noShow ? 0 : shoesCell ? readNumber(shoesCell) : null,
       result: noShow ? "L" : result,
       format: readFormat(cell(row, "format")),
+      playoff: isYes(cell(row, "playoff")),
     });
   }
 
@@ -373,11 +381,18 @@ export function mergeGamesCsv(league: League, games: CsvGame[]): GamesMerge {
       if (incoming.length === 0) continue;
 
       // The file holds the whole night: the games already in the book stay,
-      // and the rest of the player's rows go on after them.
+      // and the rest of the player's rows go on after them. A league game and a
+      // playoff game are counted apart, as only a league game has a limit.
       const held = at.scores[member.id]?.games ?? [];
-      for (const game of incoming.slice(held.length)) {
+      const fresh = [
+        ...incoming.filter((game) => !game.playoff).slice(regularGames(held)),
+        ...incoming
+          .filter((game) => game.playoff)
+          .slice(held.length - regularGames(held)),
+      ];
+      for (const game of fresh) {
         const list = at.scores[member.id]?.games ?? [];
-        if (list.length >= GAMES_PER_NIGHT) {
+        if (!game.playoff && regularGames(list) >= GAMES_PER_NIGHT) {
           over += 1;
           continue;
         }
@@ -386,6 +401,7 @@ export function mergeGamesCsv(league: League, games: CsvGame[]): GamesMerge {
           ringers: game.ringers,
           shoes: game.shoes ?? league.shoesPerGame,
           result: game.result,
+          playoff: game.playoff,
         });
         at.scores[member.id] = { games: list };
         added += 1;
@@ -413,7 +429,7 @@ export function importNote(league: League, read: CsvRead, merge: GamesMerge) {
   ];
   if (merge.over > 0) parts.push(`${merge.over} over the ${GAMES_PER_NIGHT} game limit`);
   if (merge.otherFormat > 0) parts.push(`${merge.otherFormat} not ${league.format}`);
-  if (read.skipped.playoff > 0) parts.push(`${read.skipped.playoff} playoff or tournament`);
+  if (read.skipped.tournament > 0) parts.push(`${read.skipped.tournament} tournament`);
   if (read.skipped.noPlayer > 0) parts.push(`${read.skipped.noPlayer} with no player`);
   if (read.skipped.noDate > 0) parts.push(`${read.skipped.noDate} with no date`);
   if (merge.unknown.length > 0) {

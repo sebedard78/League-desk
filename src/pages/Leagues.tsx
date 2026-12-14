@@ -258,7 +258,8 @@ export default function Leagues() {
           Only the card number, division and averages of each member are kept. No player
           profile is stored. An LPHC import reads the roster and the game history: one
           date becomes one week, one history row becomes one game row, and the points are
-          the LPHC score, handicap included. Playoff and tournament games are left out. The
+          the LPHC score, handicap included. Playoff games come in as extra games after the
+          league games, so a night can hold more than three. Tournament games are left out. The
           games CSV that LPHC writes for a date range reads in from the Scores tab of a
           league.
         </p>

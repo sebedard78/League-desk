@@ -28,6 +28,11 @@ export type GameScore = {
   ringers: number;
   shoes: number;
   result: GameResult;
+  /**
+   * A playoff game. It sits in the night after the league games and does not
+   * count toward the three-game limit, so a night can hold more than three.
+   */
+  playoff: boolean;
 };
 
 /** One member's night: up to three games, each on its own row. */
@@ -98,8 +103,29 @@ function newId(prefix: string) {
 }
 
 /** One blank game. Shoes can start at the league's shoes a game. */
-export function blankGame(shoes = 0): GameScore {
-  return { points: 0, ringers: 0, shoes, result: "" };
+export function blankGame(shoes = 0, playoff = false): GameScore {
+  return { points: 0, ringers: 0, shoes, result: "", playoff };
+}
+
+/** The games of a night that count toward the three-game limit. */
+export function regularGames(games: GameScore[] = []) {
+  return games.filter((game) => !game.playoff).length;
+}
+
+/** Keep every playoff game and the first three league games of a night. */
+function capGames(games: GameScore[]): GameScore[] {
+  let regular = 0;
+  const kept: GameScore[] = [];
+  for (const game of games) {
+    if (game.playoff) {
+      kept.push(game);
+      continue;
+    }
+    if (regular >= GAMES_PER_NIGHT) continue;
+    regular += 1;
+    kept.push(game);
+  }
+  return kept;
 }
 
 export function blankScore(): WeekScore {
@@ -248,14 +274,15 @@ function gamesFromStored(score: unknown): GameScore[] {
   const held = (score ?? {}) as Partial<WeekScore> & Record<string, unknown>;
 
   if (Array.isArray(held.games)) {
-    return held.games
-      .map((game) => ({
+    return capGames(
+      held.games.map((game) => ({
         points: Number((game as GameScore)?.points ?? 0) || 0,
         ringers: Number((game as GameScore)?.ringers ?? 0) || 0,
         shoes: Number((game as GameScore)?.shoes ?? 0) || 0,
         result: resultOf((game as GameScore)?.result),
-      }))
-      .slice(0, GAMES_PER_NIGHT);
+        playoff: Boolean((game as GameScore)?.playoff),
+      })),
+    );
   }
 
   const points = Number(held.points ?? 0) || 0;
@@ -265,7 +292,9 @@ function gamesFromStored(score: unknown): GameScore[] {
   const lost = Number(held.lost ?? 0) || 0;
   if (points === 0 && ringers === 0 && shoes === 0 && won === 0 && lost === 0) return [];
 
-  return [{ points, ringers, shoes, result: won > 0 ? "W" : lost > 0 ? "L" : "" }];
+  return [
+    { points, ringers, shoes, result: won > 0 ? "W" : lost > 0 ? "L" : "", playoff: false },
+  ];
 }
 
 /** Fill in anything an older saved copy does not have. */

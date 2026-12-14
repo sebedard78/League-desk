@@ -6,8 +6,9 @@
  * needs a roster and one row of scores per night, so a roster entry becomes a
  * member and the history rows of one session become a week.
  *
- * Playoff and tournament games are left out, as LPHC leaves them out of the
- * league standings. A no-show stays in as a loss with no shoes thrown, and no
+ * Playoff games come in too, as extra games of their night, so a night can hold
+ * more than three: the three-game limit covers the league games only. Tournament
+ * games are left out. A no-show stays in as a loss with no shoes thrown, and no
  * game row of its own, so it is not counted as a game.
  *
  * One history row is one game: it becomes one game row on the member's night, as
@@ -18,6 +19,7 @@ import {
   GAMES_PER_NIGHT,
   blankScore,
   dayLabel,
+  regularGames,
   type League,
   type LeagueMember,
   type LeagueWeek,
@@ -140,7 +142,7 @@ export function readLphcBackup(text: string): League[] {
     const modeGames = games.filter((game) => {
       if (!game || typeof game.player !== "string") return false;
       if (JUNK.has(nameKey(game.player))) return false;
-      if (game.isPlayoff || game.isTournament) return false;
+      if (game.isTournament) return false;
       return typeof game.mode === "string" ? game.mode === mode : true;
     });
     if (!Array.isArray(roster) && modeGames.length === 0) continue;
@@ -200,10 +202,13 @@ export function readLphcBackup(text: string): League[] {
 
     const weeks: LeagueWeek[] = [];
     for (const [key, group] of groups) {
-      // The games of a night go in their own order, not the file's.
-      const rows = [...group.rows].sort(
-        (a, b) => (Number(a.gameNum) || 0) - (Number(b.gameNum) || 0),
-      );
+      // The league games of a night go first, in their own order. The playoff
+      // games follow, so the night reads as it was played.
+      const rows = [...group.rows].sort((a, b) => {
+        const playoff = Number(Boolean(a.isPlayoff)) - Number(Boolean(b.isPlayoff));
+        if (playoff !== 0) return playoff;
+        return (Number(a.gameNum) || 0) - (Number(b.gameNum) || 0);
+      });
       const scores: Record<string, WeekScore> = {};
       for (const member of members) scores[member.id] = blankScore();
 
@@ -215,12 +220,14 @@ export function readLphcBackup(text: string): League[] {
         const thrown = Number.isFinite(declared) && declared > 0 ? declared : shoes;
         const result = String(row.result ?? "").toUpperCase();
 
-        if (score.games.length < GAMES_PER_NIGHT) {
+        const playoff = Boolean(row.isPlayoff);
+        if (playoff || regularGames(score.games) < GAMES_PER_NIGHT) {
           score.games.push({
             points: row.isNoShow ? 0 : Number(row.score ?? 0) || 0,
             ringers: row.isNoShow ? 0 : Number(row.ringers ?? 0) || 0,
             shoes: row.isNoShow ? 0 : thrown,
             result: result === "W" ? "W" : result === "L" ? "L" : "",
+            playoff,
           });
         }
         scores[member.id] = score;
