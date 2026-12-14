@@ -92,6 +92,10 @@ const PREV_PERCENT_KEYS = [
   "previousRingerPercent",
   "prevGamePercent",
   "previousGamePercent",
+  // LPHC-STATS keeps the percent under this name on its roster, in a value
+  // above 1 (70, 66.67). A count is spelled "Ringers", so this one is a percent.
+  "prevHighRinger",
+  "previousHighRinger",
 ];
 const PREV_RINGER_KEYS = [
   "prevHighGameRingers",
@@ -291,7 +295,6 @@ export function readLphcBackup(text: string): League[] {
         highGamePoints: previous.points,
         highGameRingers: previous.ringers,
         prevHighGamePercent: previous.percent,
-        elig: false,
         active: true,
       };
       members.push(member);

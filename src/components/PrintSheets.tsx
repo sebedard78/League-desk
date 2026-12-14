@@ -144,7 +144,6 @@ export function StatsSheet({ league }: { league: League }) {
  */
 export function NhpaSheet({ league }: { league: League }) {
   const rows = statsRows(league);
-  const doubles = league.format === "Doubles";
 
   return (
     <div className="print-sheet hidden print:block">
@@ -203,12 +202,7 @@ export function NhpaSheet({ league }: { league: League }) {
             const last = parts.length > 1 ? parts[parts.length - 1] : row.name;
             return (
               <tr key={row.key} style={{ fontSize: "8pt" }}>
-                <td className={cell}>
-                  {last}
-                  {doubles && row.member.team ? (
-                    <span style={{ display: "block", fontSize: "6pt" }}>{row.member.team}</span>
-                  ) : null}
-                </td>
+                <td className={cell}>{last}</td>
                 <td className={cell}>{first}</td>
                 <td className={cell} style={{ textAlign: "center" }}>{row.division}</td>
                 <td className={cell} style={{ textAlign: "center" }}>{row.cardNumber}</td>
@@ -234,7 +228,7 @@ export function NhpaSheet({ league }: { league: League }) {
         <span>5. Previous High Game %</span>
         <span>6. Current Season High Game %</span>
         <span>7. Final Ringer %</span>
-        <span>Elig: if higher patch earned, mark Y</span>
+        <span>Elig: Y when column 6 reaches the next ten above column 5</span>
       </div>
 
       <div style={{ marginTop: "18px", fontSize: "8pt", fontWeight: 700, display: "flex", justifyContent: "space-between" }}>

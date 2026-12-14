@@ -65,7 +65,6 @@ export function MembersPanel({
               <th className="w-24 px-2 py-2 text-right">Hi game pts</th>
               <th className="w-24 px-2 py-2 text-right">Hi game rgrs</th>
               <th className="w-24 px-2 py-2 text-right">Prev high %</th>
-              <th className="w-16 px-2 py-2 text-center">Elig</th>
               <th className="w-20 px-2 py-2 text-center">Play</th>
               <th className="w-12 px-2 py-2" />
             </tr>
@@ -138,15 +137,6 @@ export function MembersPanel({
                 <td className="px-2 py-1.5 text-center">
                   <input
                     type="checkbox"
-                    checked={member.elig}
-                    onChange={(e) => update(member.id, { elig: e.target.checked })}
-                    className="size-4 cursor-pointer accent-emerald-700"
-                    aria-label={`${member.name} earned a higher patch`}
-                  />
-                </td>
-                <td className="px-2 py-1.5 text-center">
-                  <input
-                    type="checkbox"
                     checked={member.active}
                     onChange={(e) => update(member.id, { active: e.target.checked })}
                     className="size-4 cursor-pointer accent-emerald-700"
@@ -166,7 +156,7 @@ export function MembersPanel({
             ))}
             {league.members.length === 0 ? (
               <tr>
-                <td colSpan={doubles ? 11 : 10} className="px-3 py-8 text-center text-sm text-slate-500">
+                <td colSpan={doubles ? 10 : 9} className="px-3 py-8 text-center text-sm text-slate-500">
                   No member yet. Add the first one below.
                 </td>
               </tr>
@@ -207,7 +197,8 @@ export function MembersPanel({
         <p className="mt-3 text-[11px] text-slate-500">
           Hi game pts and rgrs are the previous high game. A better night replaces them in the
           totals. Prev high % is column 5 of the NHPA sheet: it stays as it is and goes to eShoe
-          as the previous game percent. Elig marks a higher patch earned, printed as Y.
+          as the previous game percent. The sheet prints Y in Elig when column 6 reaches the next
+          ten above column 5.
           {doubles ? " Two members with the same team name stand together on the doubles table." : ""}
         </p>
       </section>
