@@ -54,10 +54,10 @@ export function MembersPanel({
   return (
     <div className="space-y-6">
       <div className="overflow-x-auto border border-slate-300 bg-white">
-        <table className="w-full min-w-[860px] border-collapse text-sm">
+        <table className="w-full min-w-[1120px] border-collapse text-sm">
           <thead>
             <tr className="bg-slate-100 text-left text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">
-              <th className="px-3 py-2">Name</th>
+              <th className="w-64 px-3 py-2">Name</th>
               <th className="w-24 px-2 py-2">Card #</th>
               <th className="w-16 px-2 py-2">Div</th>
               {doubles ? <th className="w-40 px-2 py-2">Team</th> : null}
@@ -72,11 +72,11 @@ export function MembersPanel({
           <tbody>
             {league.members.map((member) => (
               <tr key={member.id} className="border-t border-slate-200">
-                <td className="px-3 py-1.5">
+                <td className="w-64 px-3 py-1.5">
                   <TextInput
                     value={member.name}
                     onChange={(e) => update(member.id, { name: e.target.value })}
-                    className="border-transparent bg-transparent px-1 py-1"
+                    className="min-w-56 border-transparent bg-transparent px-1 py-1"
                   />
                 </td>
                 <td className="px-2 py-1.5">
