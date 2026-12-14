@@ -9,14 +9,11 @@
  * games; the file is read as the full record of that night, so the rows already
  * held are not added again and only the rest go on.
  *
- * A playoff row comes in as a playoff game, after the league games of its night.
- * It is extra, so it does not count toward the three-game limit. A tournament row
- * is left out.
+ * A playoff row comes in as a playoff game, after the league games of its night. It
+ * counts in the stats, but not in the standings. A tournament row is left out.
  */
 import {
-  GAMES_PER_NIGHT,
   blankScore,
-  regularGames,
   type GameResult,
   type League,
   type LeagueMember,
@@ -36,7 +33,7 @@ export type CsvGame = {
   result: GameResult;
   /** `Singles`, `Doubles`, or empty when the file does not say. */
   format: "" | "Singles" | "Doubles";
-  /** A playoff game: extra, so not under the three-game limit. */
+  /** A playoff game: counted in the stats, left out of the standings. */
   playoff: boolean;
 };
 
@@ -305,8 +302,6 @@ export type GamesMerge = {
   newWeeks: number;
   /** Rows for a name that is not a member. */
   unknown: string[];
-  /** Rows left out because the night already held three games. */
-  over: number;
   /** Rows of the other format, when the file names a format. */
   otherFormat: number;
   /** The newest night the file touched. */
@@ -318,7 +313,7 @@ export type GamesMerge = {
  *
  * A row lands on the night of its date. A night already in the book is read as
  * a start: the games already held stay, and the rest of that player's rows go on
- * after them, up to three games.
+ * after them. No game is dropped.
  */
 export function mergeGamesCsv(league: League, games: CsvGame[]): GamesMerge {
   const weeks: LeagueWeek[] = league.weeks.map((week) => ({
@@ -341,7 +336,6 @@ export function mergeGamesCsv(league: League, games: CsvGame[]): GamesMerge {
   const unknown = new Set<string>();
   let added = 0;
   let newWeeks = 0;
-  let over = 0;
   let otherFormat = 0;
   let lastWeek: string | null = null;
 
@@ -382,20 +376,16 @@ export function mergeGamesCsv(league: League, games: CsvGame[]): GamesMerge {
 
       // The file holds the whole night: the games already in the book stay,
       // and the rest of the player's rows go on after them. A league game and a
-      // playoff game are counted apart, as only a league game has a limit.
+      // playoff game are counted apart, so the two lists line up.
       const held = at.scores[member.id]?.games ?? [];
+      const heldLeague = held.filter((game) => !game.playoff).length;
+      const heldPlayoff = held.length - heldLeague;
       const fresh = [
-        ...incoming.filter((game) => !game.playoff).slice(regularGames(held)),
-        ...incoming
-          .filter((game) => game.playoff)
-          .slice(held.length - regularGames(held)),
+        ...incoming.filter((game) => !game.playoff).slice(heldLeague),
+        ...incoming.filter((game) => game.playoff).slice(heldPlayoff),
       ];
       for (const game of fresh) {
         const list = at.scores[member.id]?.games ?? [];
-        if (!game.playoff && regularGames(list) >= GAMES_PER_NIGHT) {
-          over += 1;
-          continue;
-        }
         list.push({
           points: game.points,
           ringers: game.ringers,
@@ -418,7 +408,7 @@ export function mergeGamesCsv(league: League, games: CsvGame[]): GamesMerge {
     if (!week.scores) week.scores = {};
   });
 
-  return { weeks: ordered, added, newWeeks, unknown: [...unknown], over, otherFormat, lastWeek };
+  return { weeks: ordered, added, newWeeks, unknown: [...unknown], otherFormat, lastWeek };
 }
 
 /** A short line for the screen after an import. */
@@ -427,7 +417,6 @@ export function importNote(league: League, read: CsvRead, merge: GamesMerge) {
     `${merge.added} game${merge.added === 1 ? "" : "s"} added`,
     `${merge.newWeeks} new night${merge.newWeeks === 1 ? "" : "s"}`,
   ];
-  if (merge.over > 0) parts.push(`${merge.over} over the ${GAMES_PER_NIGHT} game limit`);
   if (merge.otherFormat > 0) parts.push(`${merge.otherFormat} not ${league.format}`);
   if (read.skipped.tournament > 0) parts.push(`${read.skipped.tournament} tournament`);
   if (read.skipped.noPlayer > 0) parts.push(`${read.skipped.noPlayer} with no player`);

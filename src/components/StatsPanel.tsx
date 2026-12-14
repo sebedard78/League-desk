@@ -91,9 +91,10 @@ export function StatsPanel({
       </div>
 
       <p className="text-[11px] leading-5 text-slate-500">
-        Gms is how many games that player threw. Points, ringers and shoes are that player's own
-        games, with no partner and no team added in. Final percent is the season ringers over the
-        season shoes; a player with no game yet shows the entering average.
+        Gms is how many games that player threw, playoff games included. Points, ringers and shoes
+        are that player's own games, with no partner and no team added in. Final percent is the
+        season ringers over the season shoes; a player with no game yet shows the entering
+        average.
       </p>
     </div>
   );

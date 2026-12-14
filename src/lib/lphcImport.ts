@@ -6,20 +6,18 @@
  * needs a roster and one row of scores per night, so a roster entry becomes a
  * member and the history rows of one session become a week.
  *
- * Playoff games come in too, as extra games of their night, so a night can hold
- * more than three: the three-game limit covers the league games only. Tournament
- * games are left out. A no-show stays in as a loss with no shoes thrown, and no
- * game row of its own, so it is not counted as a game.
+ * Playoff games come in too, as extra games of their night. They count in the
+ * stats, but not in the standings. Tournament games are left out. A no-show stays
+ * in as a loss with no shoes thrown, and no game row of its own, so it is not
+ * counted as a game.
  *
- * One history row is one game: it becomes one game row on the member's night, as
- * a night holds up to three games. LPHC gives every team or every game its own
+ * One history row is one game: it becomes one game row on the member's night, and
+ * a night holds every game it finds. LPHC gives every team or every game its own
  * session id, so a week is grouped by the date of the games, not by the session.
  */
 import {
-  GAMES_PER_NIGHT,
   blankScore,
   dayLabel,
-  regularGames,
   type League,
   type LeagueMember,
   type LeagueWeek,
@@ -220,16 +218,13 @@ export function readLphcBackup(text: string): League[] {
         const thrown = Number.isFinite(declared) && declared > 0 ? declared : shoes;
         const result = String(row.result ?? "").toUpperCase();
 
-        const playoff = Boolean(row.isPlayoff);
-        if (playoff || regularGames(score.games) < GAMES_PER_NIGHT) {
-          score.games.push({
-            points: row.isNoShow ? 0 : Number(row.score ?? 0) || 0,
-            ringers: row.isNoShow ? 0 : Number(row.ringers ?? 0) || 0,
-            shoes: row.isNoShow ? 0 : thrown,
-            result: result === "W" ? "W" : result === "L" ? "L" : "",
-            playoff,
-          });
-        }
+        score.games.push({
+          points: row.isNoShow ? 0 : Number(row.score ?? 0) || 0,
+          ringers: row.isNoShow ? 0 : Number(row.ringers ?? 0) || 0,
+          shoes: row.isNoShow ? 0 : thrown,
+          result: result === "W" ? "W" : result === "L" ? "L" : "",
+          playoff: Boolean(row.isPlayoff),
+        });
         scores[member.id] = score;
       }
 

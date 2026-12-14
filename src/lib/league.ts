@@ -6,18 +6,16 @@
  * division and averages the league sheet prints, the same fields HSMaster kept
  * in `LeagueMembers` and `LeagueScores`.
  *
- * A night holds up to three games. Every game is kept on its own: its points, its
- * ringers, its shoes and its win or loss. Nothing is added together as it is
- * entered, so the book always holds the games as they were thrown.
+ * A night holds as many games as were thrown. Every game is kept on its own: its
+ * points, its ringers, its shoes and its win or loss. Nothing is added together as
+ * it is entered, so the book always holds the games as they were thrown. A playoff
+ * game counts in the stats, but not in the standings.
  *
  * In doubles a member also carries a team name. The table stands the teams up,
  * but the stats stay one row per player.
  */
 
 export type LeagueFormat = "Singles" | "Doubles";
-
-/** A night holds up to three games. */
-export const GAMES_PER_NIGHT = 3;
 
 /** A win, a loss, or nothing yet. */
 export type GameResult = "" | "W" | "L";
@@ -29,13 +27,13 @@ export type GameScore = {
   shoes: number;
   result: GameResult;
   /**
-   * A playoff game. It sits in the night after the league games and does not
-   * count toward the three-game limit, so a night can hold more than three.
+   * A playoff game. It counts in the stats, but not in the standings. It sits
+   * after the league games of its night and is marked P on the scores tab.
    */
   playoff: boolean;
 };
 
-/** One member's night: up to three games, each on its own row. */
+/** One member's night: every game on its own row. */
 export type WeekScore = {
   games: GameScore[];
 };
@@ -107,27 +105,6 @@ export function blankGame(shoes = 0, playoff = false): GameScore {
   return { points: 0, ringers: 0, shoes, result: "", playoff };
 }
 
-/** The games of a night that count toward the three-game limit. */
-export function regularGames(games: GameScore[] = []) {
-  return games.filter((game) => !game.playoff).length;
-}
-
-/** Keep every playoff game and the first three league games of a night. */
-function capGames(games: GameScore[]): GameScore[] {
-  let regular = 0;
-  const kept: GameScore[] = [];
-  for (const game of games) {
-    if (game.playoff) {
-      kept.push(game);
-      continue;
-    }
-    if (regular >= GAMES_PER_NIGHT) continue;
-    regular += 1;
-    kept.push(game);
-  }
-  return kept;
-}
-
 export function blankScore(): WeekScore {
   return { games: [] };
 }
@@ -163,8 +140,11 @@ export type NightTotals = {
   bestRingers: number;
 };
 
-/** Add up one member's games for one night. Used for the totals, never stored. */
-export function nightTotals(score: WeekScore | undefined): NightTotals {
+/**
+ * Add up one member's games for one night. Used for the totals, never stored.
+ * The standings leave the playoff games out; the stats keep them.
+ */
+export function nightTotals(score: WeekScore | undefined, includePlayoffs = true): NightTotals {
   const totals: NightTotals = {
     games: 0,
     points: 0,
@@ -176,7 +156,8 @@ export function nightTotals(score: WeekScore | undefined): NightTotals {
     bestRingers: 0,
   };
 
-  for (const game of gamesOf(score)) {
+  const games = includePlayoffs ? gamesOf(score) : gamesOf(score).filter((game) => !game.playoff);
+  for (const game of games) {
     const points = Number(game.points ?? 0) || 0;
     const ringers = Number(game.ringers ?? 0) || 0;
     const shoes = Number(game.shoes ?? 0) || 0;
@@ -274,15 +255,13 @@ function gamesFromStored(score: unknown): GameScore[] {
   const held = (score ?? {}) as Partial<WeekScore> & Record<string, unknown>;
 
   if (Array.isArray(held.games)) {
-    return capGames(
-      held.games.map((game) => ({
-        points: Number((game as GameScore)?.points ?? 0) || 0,
-        ringers: Number((game as GameScore)?.ringers ?? 0) || 0,
-        shoes: Number((game as GameScore)?.shoes ?? 0) || 0,
-        result: resultOf((game as GameScore)?.result),
-        playoff: Boolean((game as GameScore)?.playoff),
-      })),
-    );
+    return held.games.map((game) => ({
+      points: Number((game as GameScore)?.points ?? 0) || 0,
+      ringers: Number((game as GameScore)?.ringers ?? 0) || 0,
+      shoes: Number((game as GameScore)?.shoes ?? 0) || 0,
+      result: resultOf((game as GameScore)?.result),
+      playoff: Boolean((game as GameScore)?.playoff),
+    }));
   }
 
   const points = Number(held.points ?? 0) || 0;
@@ -354,10 +333,10 @@ export type Standing = {
   finalPercent: number;
 };
 
-function nightsWithGames(league: League, memberIds: string[]) {
+function nightsWithGames(league: League, memberIds: string[], includePlayoffs = true) {
   return league.weeks.filter((week) =>
     memberIds.some((id) => {
-      const night = nightTotals(week.scores[id]);
+      const night = nightTotals(week.scores[id], includePlayoffs);
       return night.games > 0 || night.won > 0 || night.lost > 0;
     }),
   ).length;
@@ -368,7 +347,7 @@ function nightsWithGames(league: League, memberIds: string[]) {
  * ringer percent. Nothing here is added across players. This is what the stats
  * page shows and what the eShoe post sends, because a card number is a player.
  */
-export function memberTotals(league: League): Standing[] {
+export function memberTotals(league: League, includePlayoffs = true): Standing[] {
   return league.members.map((member) => {
     let points = 0;
     let ringers = 0;
@@ -380,7 +359,7 @@ export function memberTotals(league: League): Standing[] {
     let highGameRingers = member.highGameRingers || 0;
 
     for (const week of league.weeks) {
-      const night = nightTotals(week.scores[member.id]);
+      const night = nightTotals(week.scores[member.id], includePlayoffs);
       points += night.points;
       ringers += night.ringers;
       shoes += night.shoes;
@@ -408,7 +387,7 @@ export function memberTotals(league: League): Standing[] {
       active: member.active,
       member,
       team: "",
-      weeks: nightsWithGames(league, [member.id]),
+      weeks: nightsWithGames(league, [member.id], includePlayoffs),
       games,
       points,
       ringers,
@@ -460,7 +439,10 @@ function teamTotals(league: League, members: Standing[]): Standing {
   }
 
   for (const week of league.weeks) {
-    const rows = members.map((row) => gamesOf(week.scores[row.member.id]));
+    // A playoff game belongs to the stats, not to the team table.
+    const rows = members.map((row) =>
+      gamesOf(week.scores[row.member.id]).filter((game) => !game.playoff),
+    );
     if (rows.every((list) => list.length === 0)) continue;
     if (rows.some((list) => list.some(isPlayed))) weeks += 1;
 
@@ -529,7 +511,7 @@ function teamTotals(league: League, members: Standing[]): Standing {
  * It holds no individual column and no game count, so the stats stay apart.
  */
 export function standings(league: League): Standing[] {
-  const members = memberTotals(league);
+  const members = memberTotals(league, false);
 
   let rows: Standing[] = members;
   if (league.format === "Doubles") {
@@ -557,7 +539,7 @@ export function standings(league: League): Standing[] {
   );
 }
 
-/** The stats page: one row per player, best points first. */
+/** The stats page: one row per player, best points first. Playoff games count here. */
 export function statsRows(league: League): Standing[] {
   return memberTotals(league).sort(
     (a, b) =>

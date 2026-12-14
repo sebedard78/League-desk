@@ -3,12 +3,10 @@ import { CalendarPlus, FileUp, Plus, Trash2, X } from "lucide-react";
 import { Button, NumberInput } from "@/components/Field";
 import { importNote, mergeGamesCsv, readGamesCsv } from "@/lib/gamesCsv";
 import {
-  GAMES_PER_NIGHT,
   blankGame,
   createWeek,
   dayLabel,
   gamesOf,
-  regularGames,
   type GameResult,
   type GameScore,
   type League,
@@ -97,7 +95,6 @@ export function WeeksPanel({
 
   const addGame = (memberId: string) => {
     const games = gamesOf(week?.scores[memberId]);
-    if (regularGames(games) >= GAMES_PER_NIGHT) return;
     setGames(memberId, [...games, blankGame(league.shoesPerGame)]);
   };
 
@@ -143,15 +140,13 @@ export function WeeksPanel({
                 {member.cardNumber ? (
                   <span className="ml-2 text-[11px] text-slate-500">#{member.cardNumber}</span>
                 ) : null}
-                {regularGames(games) < GAMES_PER_NIGHT ? (
-                  <button
-                    onClick={() => addGame(member.id)}
-                    className="mt-1 flex cursor-pointer items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-700 hover:text-emerald-900"
-                  >
-                    <Plus className="size-3" />
-                    Game
-                  </button>
-                ) : null}
+                <button
+                  onClick={() => addGame(member.id)}
+                  className="mt-1 flex cursor-pointer items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-700 hover:text-emerald-900"
+                >
+                  <Plus className="size-3" />
+                  Game
+                </button>
               </td>
             ) : null}
 
@@ -162,7 +157,7 @@ export function WeeksPanel({
                   {game.playoff ? (
                     <span
                       className="ml-0.5 font-semibold text-emerald-700"
-                      title="Playoff game: extra, so not under the three-game limit"
+                      title="Playoff game: counts in the stats, not in the standings"
                     >
                       P
                     </span>
@@ -330,9 +325,9 @@ export function WeeksPanel({
 
           <p className="max-w-2xl text-[11px] leading-5 text-slate-500">
             Each game is one row: its own points, ringers, shoes and win or loss. A night holds
-            up to {GAMES_PER_NIGHT} league games. A playoff game is extra, so it sits after them
-            and is marked P. A new game starts with {league.shoesPerGame} shoes.
-            A no-show is a loss with 0 shoes. Import games CSV reads the games file
+            as many games as you add. A playoff game sits after the league games and is marked
+            P: it counts in the stats, but not in the standings. A new game starts with{" "}
+            {league.shoesPerGame} shoes. A no-show is a loss with 0 shoes. Import games CSV reads the games file
             LPHC-STATS writes for a date range: one row is one game, and each date becomes a
             night.
             {league.format === "Doubles"

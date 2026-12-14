@@ -94,7 +94,8 @@ export function StandingsPanel({
 
       <p className="text-[11px] leading-5 text-slate-500">
         A week is a night with a game in it. Ringer percent is the season ringers over the season
-        shoes. The individual numbers, game by game, are on the Stats page.
+        shoes. The individual numbers, game by game, are on the Stats page. A playoff game is
+        left out of this table.
         {doubles
           ? " In doubles a team's points are its two players' games added up, and a win or a loss counts once a game."
           : ""}
