@@ -11,6 +11,7 @@ import {
   Upload,
   Users,
 } from "lucide-react";
+import { DrivePanel } from "@/components/DrivePanel";
 import { Button, Field, TextInput } from "@/components/Field";
 import { LeagueMark } from "@/components/LeagueMark";
 import { dayLabel } from "@/lib/league";
@@ -253,6 +254,8 @@ export default function Leagues() {
             ))}
           </ul>
         )}
+
+        <DrivePanel />
 
         <p className="mt-10 text-[11px] leading-5 text-slate-500">
           Only the card number, division and averages of each member are kept. No player
