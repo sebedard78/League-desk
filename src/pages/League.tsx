@@ -3,23 +3,25 @@ import { Link, useParams } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { LeagueMark } from "@/components/LeagueMark";
 import { MembersPanel } from "@/components/MembersPanel";
-import { NhpaSheet, StandingsSheet } from "@/components/PrintSheets";
+import { NhpaSheet, StandingsSheet, StatsSheet } from "@/components/PrintSheets";
 import { SendPanel } from "@/components/SendPanel";
 import { SetupPanel } from "@/components/SetupPanel";
 import { StandingsPanel } from "@/components/StandingsPanel";
+import { StatsPanel } from "@/components/StatsPanel";
 import { WeeksPanel } from "@/components/WeeksPanel";
 import { dayLabel, standings } from "@/lib/league";
 import { useChangeLeague, useLeague } from "@/lib/leagueStore";
 
-type Tab = "setup" | "members" | "weeks" | "standings" | "send";
+type Tab = "setup" | "members" | "weeks" | "standings" | "stats" | "send";
+type Sheet = "standings" | "stats" | "nhpa";
 
-/** One league: setup, roster, each night, the totals and the eShoe post. */
+/** One league: setup, roster, each night, the standings, the stats and the eShoe post. */
 export default function LeaguePage() {
   const { id } = useParams();
   const league = useLeague(id);
   const change = useChangeLeague(id);
   const [tab, setTab] = useState<Tab>("setup");
-  const [sheet, setSheet] = useState<"standings" | "nhpa" | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
 
   // Print one sheet at a time: show only the chosen sheet, print, then clear it.
   useEffect(() => {
@@ -52,6 +54,7 @@ export default function LeaguePage() {
     { id: "members", label: "Members", count: league.members.length },
     { id: "weeks", label: "Scores", count: league.weeks.length },
     { id: "standings", label: "Standings" },
+    { id: "stats", label: "Stats" },
     { id: "send", label: "Send to eShoe" },
   ];
 
@@ -125,12 +128,14 @@ export default function LeaguePage() {
           {tab === "members" ? <MembersPanel league={league} change={change} /> : null}
           {tab === "weeks" ? <WeeksPanel league={league} change={change} /> : null}
           {tab === "standings" ? <StandingsPanel league={league} onPrint={setSheet} /> : null}
+          {tab === "stats" ? <StatsPanel league={league} onPrint={setSheet} /> : null}
           {tab === "send" ? <SendPanel league={league} change={change} /> : null}
         </div>
       </div>
 
       {/* Print sheets sit outside the screen layout, so printing shows one sheet. */}
       {sheet === "standings" ? <StandingsSheet league={league} /> : null}
+      {sheet === "stats" ? <StatsSheet league={league} /> : null}
       {sheet === "nhpa" ? <NhpaSheet league={league} /> : null}
     </div>
   );

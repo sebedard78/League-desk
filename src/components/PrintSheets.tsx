@@ -1,10 +1,12 @@
-import { dayLabel, percent, standings, type League } from "@/lib/league";
+import { dayLabel, percent, standings, statsRows, type League } from "@/lib/league";
 
 const cell = "border border-black px-1.5 py-1";
 
-/** The league table on one sheet of paper, black on white. */
+/** The league table on one sheet of paper, black on white. Teams in doubles. */
 export function StandingsSheet({ league }: { league: League }) {
   const rows = standings(league);
+  const doubles = league.format === "Doubles";
+
   return (
     <div className="print-sheet hidden print:block">
       <h1 style={{ fontSize: "16pt", fontWeight: 900, margin: 0, textTransform: "uppercase" }}>
@@ -12,6 +14,7 @@ export function StandingsSheet({ league }: { league: League }) {
       </h1>
       <p style={{ fontSize: "9pt", fontWeight: 700, margin: "4px 0 10px", textTransform: "uppercase" }}>
         {[
+          doubles ? "Team standings" : "Standings",
           league.sanctionId ? `Sanction ${league.sanctionId}` : "",
           [league.city, league.state].filter(Boolean).join(", "),
           league.director ? `Director ${league.director}` : "",
@@ -22,23 +25,18 @@ export function StandingsSheet({ league }: { league: League }) {
           .filter(Boolean)
           .join("  ·  ")}
       </p>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "8.5pt" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "9pt" }}>
         <thead>
           <tr style={{ background: "#eee", fontWeight: 900 }}>
             <th className={cell}>Pos</th>
-            <th className={cell} style={{ textAlign: "left" }}>Name</th>
+            <th className={cell} style={{ textAlign: "left" }}>{doubles ? "Team" : "Name"}</th>
             <th className={cell}>Div</th>
             <th className={cell}>Card #</th>
             <th className={cell}>Wks</th>
-            <th className={cell}>Gms</th>
             <th className={cell}>Pts</th>
             <th className={cell}>Won</th>
             <th className={cell}>Lost</th>
-            <th className={cell}>Shoes</th>
-            <th className={cell}>Ringers</th>
             <th className={cell}>Ringer %</th>
-            <th className={cell}>Hi game</th>
-            <th className={cell}>Hi %</th>
           </tr>
         </thead>
         <tbody>
@@ -54,15 +52,10 @@ export function StandingsSheet({ league }: { league: League }) {
               <td className={cell} style={{ textAlign: "center" }}>{row.division}</td>
               <td className={cell} style={{ textAlign: "center" }}>{row.cardNumber}</td>
               <td className={cell} style={{ textAlign: "right" }}>{row.weeks}</td>
-              <td className={cell} style={{ textAlign: "right" }}>{row.games}</td>
               <td className={cell} style={{ textAlign: "right", fontWeight: 700 }}>{row.points}</td>
               <td className={cell} style={{ textAlign: "right" }}>{row.won}</td>
               <td className={cell} style={{ textAlign: "right" }}>{row.lost}</td>
-              <td className={cell} style={{ textAlign: "right" }}>{row.shoes}</td>
-              <td className={cell} style={{ textAlign: "right" }}>{row.ringers}</td>
               <td className={cell} style={{ textAlign: "right" }}>{percent(row.ringerPercent)}</td>
-              <td className={cell} style={{ textAlign: "right" }}>{row.highGamePoints}</td>
-              <td className={cell} style={{ textAlign: "right" }}>{percent(row.highGamePercent)}</td>
             </tr>
           ))}
         </tbody>
@@ -75,12 +68,83 @@ export function StandingsSheet({ league }: { league: League }) {
   );
 }
 
+/** The stats sheet: one row per player, that player's own games only. */
+export function StatsSheet({ league }: { league: League }) {
+  const rows = statsRows(league);
+  const doubles = league.format === "Doubles";
+
+  return (
+    <div className="print-sheet hidden print:block">
+      <h1 style={{ fontSize: "16pt", fontWeight: 900, margin: 0, textTransform: "uppercase" }}>
+        {league.club || "League"} — {league.name}
+      </h1>
+      <p style={{ fontSize: "9pt", fontWeight: 700, margin: "4px 0 10px", textTransform: "uppercase" }}>
+        {[
+          "Player stats",
+          league.sanctionId ? `Sanction ${league.sanctionId}` : "",
+          [league.city, league.state].filter(Boolean).join(", "),
+          `${league.shoesPerGame} shoes a game`,
+        ]
+          .filter(Boolean)
+          .join("  ·  ")}
+      </p>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "8pt" }}>
+        <thead>
+          <tr style={{ background: "#eee", fontWeight: 900 }}>
+            <th className={cell}>Pos</th>
+            <th className={cell} style={{ textAlign: "left" }}>Player</th>
+            <th className={cell}>Div</th>
+            <th className={cell}>Card #</th>
+            <th className={cell}>Gms</th>
+            <th className={cell}>Pts</th>
+            <th className={cell}>Ringers</th>
+            <th className={cell}>Shoes</th>
+            <th className={cell}>Ringer %</th>
+            <th className={cell}>Hi game</th>
+            <th className={cell}>Hi %</th>
+            <th className={cell}>Final %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={row.key}>
+              <td className={cell} style={{ textAlign: "center" }}>{index + 1}</td>
+              <td className={cell}>
+                {row.name}
+                {doubles && row.member.team ? (
+                  <span style={{ display: "block", fontSize: "7pt" }}>{row.member.team}</span>
+                ) : null}
+              </td>
+              <td className={cell} style={{ textAlign: "center" }}>{row.division}</td>
+              <td className={cell} style={{ textAlign: "center" }}>{row.cardNumber}</td>
+              <td className={cell} style={{ textAlign: "right" }}>{row.games}</td>
+              <td className={cell} style={{ textAlign: "right", fontWeight: 700 }}>{row.points}</td>
+              <td className={cell} style={{ textAlign: "right" }}>{row.ringers}</td>
+              <td className={cell} style={{ textAlign: "right" }}>{row.shoes}</td>
+              <td className={cell} style={{ textAlign: "right" }}>{percent(row.ringerPercent)}</td>
+              <td className={cell} style={{ textAlign: "right" }}>{row.highGamePoints}</td>
+              <td className={cell} style={{ textAlign: "right" }}>{percent(row.highGamePercent)}</td>
+              <td className={cell} style={{ textAlign: "right" }}>{percent(row.finalPercent)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p style={{ fontSize: "7.5pt", marginTop: "10px" }}>
+        Each row is one player. No partner and no team is added in. Printed{" "}
+        {dayLabel(new Date().toISOString().slice(0, 10))}
+      </p>
+    </div>
+  );
+}
+
 /**
- * The NHPA league sheet: the seven columns the association asks for, with the
- * card number and division beside the name.
+ * The NHPA league sheet: the seven columns the association asks for, one row per
+ * player with the card number that player sends to eShoe. A doubles player shows
+ * the team under the name.
  */
 export function NhpaSheet({ league }: { league: League }) {
-  const rows = standings(league);
+  const rows = statsRows(league);
+  const doubles = league.format === "Doubles";
 
   return (
     <div className="print-sheet hidden print:block">
@@ -114,7 +178,7 @@ export function NhpaSheet({ league }: { league: League }) {
       <table style={{ width: "100%", borderCollapse: "collapse", border: "2px solid black" }}>
         <thead>
           <tr style={{ fontSize: "6.5pt", background: "#eee" }}>
-            <th className={cell} colSpan={2}>{league.format === "Doubles" ? "Team Name" : "Player Name"}</th>
+            <th className={cell} colSpan={2}>Player Name</th>
             <th className={cell} rowSpan={2} style={{ width: "28px" }}>Div.</th>
             <th className={cell} rowSpan={2} style={{ width: "62px" }}>NHPA<br />Card No.</th>
             <th className={cell}>1</th>
@@ -126,19 +190,24 @@ export function NhpaSheet({ league }: { league: League }) {
             <th className={cell}>7</th>
           </tr>
           <tr style={{ fontSize: "5pt", background: "#eee" }}>
-            <th className={cell} style={{ width: "70px" }}>{league.format === "Doubles" ? "Team" : "Last"}</th>
-            <th className={cell} style={{ width: "60px" }}>{league.format === "Doubles" ? "Players" : "First"}</th>
+            <th className={cell} style={{ width: "70px" }}>Last</th>
+            <th className={cell} style={{ width: "60px" }}>First</th>
             <th className={cell} colSpan={7}>NHPA COLUMNS</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => {
             const parts = row.name.split(/\s+/);
-            const first = row.partners || (parts.length > 1 ? parts.slice(0, -1).join(" ") : "");
-            const last = row.partners ? row.name : parts.length > 1 ? parts[parts.length - 1] : row.name;
+            const first = parts.length > 1 ? parts.slice(0, -1).join(" ") : "";
+            const last = parts.length > 1 ? parts[parts.length - 1] : row.name;
             return (
               <tr key={row.key} style={{ fontSize: "8pt" }}>
-                <td className={cell}>{last}</td>
+                <td className={cell}>
+                  {last}
+                  {doubles && row.member.team ? (
+                    <span style={{ display: "block", fontSize: "6pt" }}>{row.member.team}</span>
+                  ) : null}
+                </td>
                 <td className={cell}>{first}</td>
                 <td className={cell} style={{ textAlign: "center" }}>{row.division}</td>
                 <td className={cell} style={{ textAlign: "center" }}>{row.cardNumber}</td>

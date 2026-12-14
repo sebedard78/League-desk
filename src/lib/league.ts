@@ -1,16 +1,39 @@
 /**
  * The league book.
  *
- * A league is a sanction, a roster and one row of scores per member per week.
+ * A league is a sanction, a roster and one row of scores per member per game.
  * Nothing here is a player profile: a member carries only the card number,
  * division and averages the league sheet prints, the same fields HSMaster kept
  * in `LeagueMembers` and `LeagueScores`.
  *
- * In doubles a member also carries a team name. The partners of one team share
- * the night: their points add up, and the win or loss counts once for the team.
+ * A night holds up to three games. Every game is kept on its own: its points, its
+ * ringers, its shoes and its win or loss. Nothing is added together as it is
+ * entered, so the book always holds the games as they were thrown.
+ *
+ * In doubles a member also carries a team name. The table stands the teams up,
+ * but the stats stay one row per player.
  */
 
 export type LeagueFormat = "Singles" | "Doubles";
+
+/** A night holds up to three games. */
+export const GAMES_PER_NIGHT = 3;
+
+/** A win, a loss, or nothing yet. */
+export type GameResult = "" | "W" | "L";
+
+/** One game: the points, ringers, shoes and result of that game alone. */
+export type GameScore = {
+  points: number;
+  ringers: number;
+  shoes: number;
+  result: GameResult;
+};
+
+/** One member's night: up to three games, each on its own row. */
+export type WeekScore = {
+  games: GameScore[];
+};
 
 export type LeagueMember = {
   id: string;
@@ -27,20 +50,6 @@ export type LeagueMember = {
   highGamePoints: number;
   highGameRingers: number;
   active: boolean;
-};
-
-/** One member's night. A night holds up to three games. */
-export type WeekScore = {
-  points: number;
-  ringers: number;
-  shoes: number;
-  /** Games played that night, up to 3. */
-  games: number;
-  /** Best game of that night, no handicap. */
-  hiPoints: number;
-  hiRingers: number;
-  won: number;
-  lost: number;
 };
 
 export type LeagueWeek = {
@@ -88,17 +97,76 @@ function newId(prefix: string) {
   return `${prefix}-${random}`;
 }
 
+/** One blank game. Shoes can start at the league's shoes a game. */
+export function blankGame(shoes = 0): GameScore {
+  return { points: 0, ringers: 0, shoes, result: "" };
+}
+
 export function blankScore(): WeekScore {
-  return {
+  return { games: [] };
+}
+
+export function gamesOf(score: WeekScore | undefined): GameScore[] {
+  return Array.isArray(score?.games) ? score.games : [];
+}
+
+function resultOf(value: unknown): GameResult {
+  const text = String(value ?? "").toUpperCase();
+  return text === "W" || text === "L" ? text : "";
+}
+
+/** A game with a score in it. A no-show row stays empty, so it is not a game. */
+export function isPlayed(game: GameScore) {
+  return (
+    Number(game.points ?? 0) !== 0 ||
+    Number(game.ringers ?? 0) !== 0 ||
+    Number(game.shoes ?? 0) !== 0
+  );
+}
+
+export type NightTotals = {
+  /** Games with a score in them. */
+  games: number;
+  points: number;
+  ringers: number;
+  shoes: number;
+  won: number;
+  lost: number;
+  /** The best of this night's games, no handicap. */
+  bestPoints: number;
+  bestRingers: number;
+};
+
+/** Add up one member's games for one night. Used for the totals, never stored. */
+export function nightTotals(score: WeekScore | undefined): NightTotals {
+  const totals: NightTotals = {
+    games: 0,
     points: 0,
     ringers: 0,
     shoes: 0,
-    games: 0,
-    hiPoints: 0,
-    hiRingers: 0,
     won: 0,
     lost: 0,
+    bestPoints: 0,
+    bestRingers: 0,
   };
+
+  for (const game of gamesOf(score)) {
+    const points = Number(game.points ?? 0) || 0;
+    const ringers = Number(game.ringers ?? 0) || 0;
+    const shoes = Number(game.shoes ?? 0) || 0;
+    totals.points += points;
+    totals.ringers += ringers;
+    totals.shoes += shoes;
+    if (isPlayed(game)) totals.games += 1;
+    if (game.result === "W") totals.won += 1;
+    if (game.result === "L") totals.lost += 1;
+    if (points > totals.bestPoints) {
+      totals.bestPoints = points;
+      totals.bestRingers = ringers;
+    }
+  }
+
+  return totals;
 }
 
 export function blankSend(): LeagueSend {
@@ -170,6 +238,36 @@ export function createWeek(league: League, date: string, label?: string): League
   };
 }
 
+/**
+ * Read one stored night's score into game rows.
+ *
+ * Older copies kept one summed row per night instead of game rows. That row
+ * becomes one game, so no number in an old book is lost.
+ */
+function gamesFromStored(score: unknown): GameScore[] {
+  const held = (score ?? {}) as Partial<WeekScore> & Record<string, unknown>;
+
+  if (Array.isArray(held.games)) {
+    return held.games
+      .map((game) => ({
+        points: Number((game as GameScore)?.points ?? 0) || 0,
+        ringers: Number((game as GameScore)?.ringers ?? 0) || 0,
+        shoes: Number((game as GameScore)?.shoes ?? 0) || 0,
+        result: resultOf((game as GameScore)?.result),
+      }))
+      .slice(0, GAMES_PER_NIGHT);
+  }
+
+  const points = Number(held.points ?? 0) || 0;
+  const ringers = Number(held.ringers ?? 0) || 0;
+  const shoes = Number(held.shoes ?? 0) || 0;
+  const won = Number(held.won ?? 0) || 0;
+  const lost = Number(held.lost ?? 0) || 0;
+  if (points === 0 && ringers === 0 && shoes === 0 && won === 0 && lost === 0) return [];
+
+  return [{ points, ringers, shoes, result: won > 0 ? "W" : lost > 0 ? "L" : "" }];
+}
+
 /** Fill in anything an older saved copy does not have. */
 export function withDefaults(league: League): League {
   return {
@@ -186,7 +284,7 @@ export function withDefaults(league: League): League {
       scores: Object.fromEntries(
         Object.entries(week.scores ?? {}).map(([id, score]) => [
           id,
-          { ...blankScore(), ...score, games: Number(score?.games ?? 0) },
+          { games: gamesFromStored(score) },
         ]),
       ),
     })),
@@ -195,11 +293,11 @@ export function withDefaults(league: League): League {
 }
 
 export type Standing = {
-  /** Member id in singles, the team key in doubles. */
+  /** Member id in singles and in the stats, the team key in the standings. */
   key: string;
   /** The name the table and the sheet print. */
   name: string;
-  /** Doubles: "Ann Smith / Bob Jones", empty in singles. */
+  /** Doubles team rows: "Ann Smith / Bob Jones", empty elsewhere. */
   partners: string;
   division: string;
   /** One card number, or the partners' numbers side by side. */
@@ -209,9 +307,9 @@ export type Standing = {
   member: LeagueMember;
   /** Doubles: the team name, empty in singles. */
   team: string;
-  /** Nights with shoes thrown. */
+  /** Nights with a game in them. */
   weeks: number;
-  /** Games played over the season. */
+  /** Games with a score in them. */
   games: number;
   points: number;
   ringers: number;
@@ -227,15 +325,19 @@ export type Standing = {
   finalPercent: number;
 };
 
-function nightsOf(league: League, memberIds: string[]) {
+function nightsWithGames(league: League, memberIds: string[]) {
   return league.weeks.filter((week) =>
-    memberIds.some((id) => Number(week.scores[id]?.shoes ?? 0) > 0),
+    memberIds.some((id) => {
+      const night = nightTotals(week.scores[id]);
+      return night.games > 0 || night.won > 0 || night.lost > 0;
+    }),
   ).length;
 }
 
 /**
- * One row per member: the season totals, the best game and the final ringer
- * percent. This is what the eShoe post sends, because a card number is a player.
+ * One row per member: that player's own games, the best game and the final
+ * ringer percent. Nothing here is added across players. This is what the stats
+ * page shows and what the eShoe post sends, because a card number is a player.
  */
 export function memberTotals(league: League): Standing[] {
   return league.members.map((member) => {
@@ -249,17 +351,16 @@ export function memberTotals(league: League): Standing[] {
     let highGameRingers = member.highGameRingers || 0;
 
     for (const week of league.weeks) {
-      const score = week.scores[member.id];
-      if (!score) continue;
-      points += Number(score.points ?? 0);
-      ringers += Number(score.ringers ?? 0);
-      shoes += Number(score.shoes ?? 0);
-      games += Number(score.games ?? 0);
-      won += Number(score.won ?? 0);
-      lost += Number(score.lost ?? 0);
-      if (Number(score.hiPoints ?? 0) > highGamePoints) {
-        highGamePoints = Number(score.hiPoints ?? 0);
-        highGameRingers = Number(score.hiRingers ?? 0);
+      const night = nightTotals(week.scores[member.id]);
+      points += night.points;
+      ringers += night.ringers;
+      shoes += night.shoes;
+      games += night.games;
+      won += night.won;
+      lost += night.lost;
+      if (night.bestPoints > highGamePoints) {
+        highGamePoints = night.bestPoints;
+        highGameRingers = night.bestRingers;
       }
     }
 
@@ -278,7 +379,7 @@ export function memberTotals(league: League): Standing[] {
       active: member.active,
       member,
       team: "",
-      weeks: nightsOf(league, [member.id]),
+      weeks: nightsWithGames(league, [member.id]),
       games,
       points,
       ringers,
@@ -299,9 +400,12 @@ function teamSlug(name: string) {
 }
 
 /**
- * The doubles table is one row per team. A team's points, ringers and shoes add
- * up from both partners; a win or a loss counts once, because both partners
- * carry the same result for the night.
+ * One doubles team on the standings table.
+ *
+ * The team's points, ringers and shoes are its two players' games added up, one
+ * game at a time. A win or a loss belongs to the team and counts once a game, even
+ * though both partners carry the result. The team's best game is the partners'
+ * best games of one night added together.
  */
 function teamTotals(league: League, members: Standing[]): Standing {
   const lead = members[0];
@@ -316,6 +420,7 @@ function teamTotals(league: League, members: Standing[]): Standing {
   let lost = 0;
   let highGamePoints = 0;
   let highGameRingers = 0;
+  let weeks = 0;
 
   for (const row of members) {
     points += row.points;
@@ -325,28 +430,31 @@ function teamTotals(league: League, members: Standing[]): Standing {
     highGameRingers += row.member.highGameRingers || 0;
   }
 
-  // A team's best game is the partners' bests of one night added together.
   for (const week of league.weeks) {
-    const played = members
-      .map((row) => week.scores[row.member.id])
-      .filter((score): score is WeekScore => Boolean(score));
-    if (played.length === 0) continue;
+    const rows = members.map((row) => gamesOf(week.scores[row.member.id]));
+    if (rows.every((list) => list.length === 0)) continue;
+    if (rows.some((list) => list.some(isPlayed))) weeks += 1;
 
-    games += Math.max(...played.map((score) => Number(score.games ?? 0)));
+    const slots = Math.max(...rows.map((list) => list.length));
+    for (let index = 0; index < slots; index += 1) {
+      const at = rows
+        .map((list) => list[index])
+        .filter((game): game is GameScore => Boolean(game));
+      if (at.length === 0) continue;
 
-    const nightHigh = played.reduce((sum, score) => sum + Number(score.hiPoints ?? 0), 0);
-    if (nightHigh > highGamePoints) {
-      highGamePoints = nightHigh;
-      highGameRingers = played.reduce((sum, score) => sum + Number(score.hiRingers ?? 0), 0);
-    }
+      const gamePoints = at.reduce((sum, game) => sum + (Number(game.points) || 0), 0);
+      const gameRingers = at.reduce((sum, game) => sum + (Number(game.ringers) || 0), 0);
+      if (gamePoints > highGamePoints) {
+        highGamePoints = gamePoints;
+        highGameRingers = gameRingers;
+      }
 
-    // The same result sits on both partners' rows: take it once.
-    const result = played.find(
-      (score) => Number(score.won ?? 0) + Number(score.lost ?? 0) > 0,
-    );
-    if (result) {
-      won += Number(result.won ?? 0);
-      lost += Number(result.lost ?? 0);
+      if (at.some(isPlayed)) games += 1;
+
+      // The same result sits on both partners' rows: take it once a game.
+      const result = at.find((game) => game.result === "W" || game.result === "L");
+      if (result?.result === "W") won += 1;
+      else if (result?.result === "L") lost += 1;
     }
   }
 
@@ -367,10 +475,7 @@ function teamTotals(league: League, members: Standing[]): Standing {
     active: members.some((row) => row.active),
     member: lead.member,
     team: teamName,
-    weeks: nightsOf(
-      league,
-      members.map((row) => row.member.id),
-    ),
+    weeks,
     games,
     points,
     ringers,
@@ -392,6 +497,7 @@ function teamTotals(league: League, members: Standing[]): Standing {
 
 /**
  * The league table: one row per member in singles, one row per team in doubles.
+ * It holds no individual column and no game count, so the stats stay apart.
  */
 export function standings(league: League): Standing[] {
   const members = memberTotals(league);
@@ -416,18 +522,30 @@ export function standings(league: League): Standing[] {
   return rows.sort(
     (a, b) =>
       b.points - a.points ||
+      b.won - a.won ||
       b.finalPercent - a.finalPercent ||
-      b.highGamePoints - a.highGamePoints ||
+      a.name.localeCompare(b.name),
+  );
+}
+
+/** The stats page: one row per player, best points first. */
+export function statsRows(league: League): Standing[] {
+  return memberTotals(league).sort(
+    (a, b) =>
+      b.points - a.points ||
+      b.finalPercent - a.finalPercent ||
       a.name.localeCompare(b.name),
   );
 }
 
 export function leagueTotals(league: League) {
   const rows = standings(league);
+  const players = memberTotals(league);
   return {
     entries: rows.length,
     members: league.members.filter((member) => member.active).length,
     weeks: league.weeks.length,
+    games: players.reduce((sum, row) => sum + row.games, 0),
     points: rows.reduce((sum, row) => sum + row.points, 0),
     ringers: rows.reduce((sum, row) => sum + row.ringers, 0),
     shoes: rows.reduce((sum, row) => sum + row.shoes, 0),

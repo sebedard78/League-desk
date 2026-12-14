@@ -1,16 +1,30 @@
-import { Fragment, useState } from "react";
-import { CalendarPlus, Trash2 } from "lucide-react";
+import { Fragment, useRef, useState } from "react";
+import { CalendarPlus, FileUp, Plus, Trash2, X } from "lucide-react";
 import { Button, NumberInput } from "@/components/Field";
+import { importNote, mergeGamesCsv, readGamesCsv } from "@/lib/gamesCsv";
 import {
-  blankScore,
+  GAMES_PER_NIGHT,
+  blankGame,
   createWeek,
   dayLabel,
+  gamesOf,
+  type GameResult,
+  type GameScore,
   type League,
   type LeagueMember,
-  type WeekScore,
 } from "@/lib/league";
 
-/** One row per member per night, grouped by team in doubles. */
+const resultOptions: { value: GameResult; label: string }[] = [
+  { value: "", label: "–" },
+  { value: "W", label: "W" },
+  { value: "L", label: "L" },
+];
+
+/**
+ * The scores of one night. Every game sits on its own row, so the points,
+ * ringers and shoes of a game are kept as that game threw them. Nothing is
+ * added together until the standings and the stats are read.
+ */
 export function WeeksPanel({
   league,
   change,
@@ -20,6 +34,25 @@ export function WeeksPanel({
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [notice, setNotice] = useState("");
+  const csvPicker = useRef<HTMLInputElement>(null);
+
+  // Read the games CSV LPHC-STATS writes for a date range into this league.
+  const importGames = async (file: File) => {
+    try {
+      const read = readGamesCsv(await file.text());
+      if (read.games.length === 0) {
+        setNotice("No game in that file.");
+        return;
+      }
+      const result = mergeGamesCsv(league, read.games);
+      change((current) => ({ ...current, weeks: result.weeks }));
+      setNotice(importNote(league, read, result));
+      if (result.lastWeek) setSelected(result.lastWeek);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "That file did not read.");
+    }
+  };
 
   const week =
     league.weeks.find((entry) => entry.id === selected) ??
@@ -34,7 +67,7 @@ export function WeeksPanel({
 
   const removeWeek = () => {
     if (!week) return;
-    if (!window.confirm(`Delete ${week.label} (${dayLabel(week.date)}) and its scores?`)) return;
+    if (!window.confirm(`Delete ${week.label} (${dayLabel(week.date)}) and its games?`)) return;
     change((current) => ({
       ...current,
       weeks: current.weeks.filter((entry) => entry.id !== week.id),
@@ -42,44 +75,36 @@ export function WeeksPanel({
     setSelected(null);
   };
 
-  const setScore = (memberId: string, patch: Partial<WeekScore>) => {
+  const setGames = (memberId: string, games: GameScore[]) => {
     if (!week) return;
     change((current) => ({
       ...current,
       weeks: current.weeks.map((entry) =>
         entry.id === week.id
-          ? {
-              ...entry,
-              scores: {
-                ...entry.scores,
-                [memberId]: { ...blankScore(), ...entry.scores[memberId], ...patch },
-              },
-            }
+          ? { ...entry, scores: { ...entry.scores, [memberId]: { games } } }
           : entry,
       ),
     }));
   };
 
-  /** A night is up to three games, so fill shoes for the games each row played. */
-  const fillShoes = () => {
-    if (!week) return;
-    change((current) => ({
-      ...current,
-      weeks: current.weeks.map((entry) =>
-        entry.id === week.id
-          ? {
-              ...entry,
-              scores: Object.fromEntries(
-                current.members.map((member) => {
-                  const held = { ...blankScore(), ...entry.scores[member.id] };
-                  const games = Number(held.games) > 0 ? Number(held.games) : 1;
-                  return [member.id, { ...held, games, shoes: games * current.shoesPerGame }];
-                }),
-              ),
-            }
-          : entry,
-      ),
-    }));
+  const setGame = (memberId: string, index: number, patch: Partial<GameScore>) => {
+    const games = gamesOf(week?.scores[memberId]).map((game, at) =>
+      at === index ? { ...game, ...patch } : game,
+    );
+    setGames(memberId, games);
+  };
+
+  const addGame = (memberId: string) => {
+    const games = gamesOf(week?.scores[memberId]);
+    if (games.length >= GAMES_PER_NIGHT) return;
+    setGames(memberId, [...games, blankGame(league.shoesPerGame)]);
+  };
+
+  const removeGame = (memberId: string, index: number) => {
+    setGames(
+      memberId,
+      gamesOf(week?.scores[memberId]).filter((_game, at) => at !== index),
+    );
   };
 
   // In doubles the rows sit under their team, so the night reads like the sheet.
@@ -99,102 +124,96 @@ export function WeeksPanel({
     groups.push({ key: "all", title: "", members: league.members });
   }
 
-  const nightTotals = (members: LeagueMember[]) => {
-    const scores = members.map((member) => ({ ...blankScore(), ...week?.scores[member.id] }));
-    return {
-      points: scores.reduce((sum, score) => sum + Number(score.points ?? 0), 0),
-      ringers: scores.reduce((sum, score) => sum + Number(score.ringers ?? 0), 0),
-      shoes: scores.reduce((sum, score) => sum + Number(score.shoes ?? 0), 0),
-      games: scores.reduce((max, score) => Math.max(max, Number(score.games ?? 0)), 0),
-    };
-  };
+  const memberRows = (member: LeagueMember) => {
+    const games = week ? gamesOf(week.scores[member.id]) : [];
+    const rows: (GameScore | null)[] = games.length > 0 ? games : [null];
+    const span = Math.max(1, games.length);
 
-  const totals = groups.reduce(
-    (sum, group) => {
-      const night = nightTotals(group.members);
-      return {
-        points: sum.points + night.points,
-        ringers: sum.ringers + night.ringers,
-        shoes: sum.shoes + night.shoes,
-        games: sum.games + night.games,
-      };
-    },
-    { points: 0, ringers: 0, shoes: 0, games: 0 },
-  );
-
-  const row = (member: LeagueMember) => {
-    const score = { ...blankScore(), ...week?.scores[member.id] };
     return (
-      <tr
-        key={member.id}
-        className={`border-t border-slate-200 ${member.active ? "" : "opacity-45"}`}
-      >
-        <td className={`px-3 py-1.5 ${league.format === "Doubles" && groups.length > 1 ? "pl-6" : ""}`}>
-          <span className="font-medium">{member.name}</span>
-          {member.cardNumber ? (
-            <span className="ml-2 text-[11px] text-slate-500">#{member.cardNumber}</span>
-          ) : null}
-        </td>
-        <td className="px-2 py-1.5">
-          <NumberInput
-            value={score.points}
-            onChange={(value) => setScore(member.id, { points: value })}
-            className="border-transparent bg-transparent px-1 py-1"
-          />
-        </td>
-        <td className="px-2 py-1.5">
-          <NumberInput
-            value={score.ringers}
-            onChange={(value) => setScore(member.id, { ringers: value })}
-            className="border-transparent bg-transparent px-1 py-1"
-          />
-        </td>
-        <td className="px-2 py-1.5">
-          <NumberInput
-            value={score.shoes}
-            onChange={(value) => setScore(member.id, { shoes: value })}
-            className="border-transparent bg-transparent px-1 py-1"
-          />
-        </td>
-        <td className="px-2 py-1.5">
-          <NumberInput
-            value={score.games}
-            min={0}
-            max={3}
-            step={1}
-            onChange={(value) => setScore(member.id, { games: Math.min(3, Math.max(0, value)) })}
-            className="border-transparent bg-transparent px-1 py-1"
-          />
-        </td>
-        <td className="px-2 py-1.5">
-          <NumberInput
-            value={score.hiPoints}
-            onChange={(value) => setScore(member.id, { hiPoints: value })}
-            className="border-transparent bg-transparent px-1 py-1"
-          />
-        </td>
-        <td className="px-2 py-1.5">
-          <NumberInput
-            value={score.hiRingers}
-            onChange={(value) => setScore(member.id, { hiRingers: value })}
-            className="border-transparent bg-transparent px-1 py-1"
-          />
-        </td>
-        <td className="px-2 py-1.5">
-          <NumberInput
-            value={score.won}
-            onChange={(value) => setScore(member.id, { won: value })}
-            className="border-transparent bg-transparent px-1 py-1"
-          />
-        </td>
-        <td className="px-2 py-1.5">
-          <NumberInput
-            value={score.lost}
-            onChange={(value) => setScore(member.id, { lost: value })}
-            className="border-transparent bg-transparent px-1 py-1"
-          />
-        </td>
-      </tr>
+      <Fragment key={member.id}>
+        {rows.map((game, index) => (
+          <tr
+            key={`${member.id}-${index}`}
+            className={`border-t border-slate-200 align-top ${member.active ? "" : "opacity-45"}`}
+          >
+            {index === 0 ? (
+              <td rowSpan={span} className="px-3 py-1.5">
+                <span className="font-medium">{member.name}</span>
+                {member.cardNumber ? (
+                  <span className="ml-2 text-[11px] text-slate-500">#{member.cardNumber}</span>
+                ) : null}
+                {games.length < GAMES_PER_NIGHT ? (
+                  <button
+                    onClick={() => addGame(member.id)}
+                    className="mt-1 flex cursor-pointer items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-700 hover:text-emerald-900"
+                  >
+                    <Plus className="size-3" />
+                    Game
+                  </button>
+                ) : null}
+              </td>
+            ) : null}
+
+            {game ? (
+              <>
+                <td className="px-1 py-1 text-center text-[11px] tabular-nums text-slate-500">
+                  {index + 1}
+                </td>
+                <td className="px-1 py-1">
+                  <NumberInput
+                    value={game.points}
+                    onChange={(value) => setGame(member.id, index, { points: value })}
+                    className="border-transparent bg-transparent px-1 py-1"
+                  />
+                </td>
+                <td className="px-1 py-1">
+                  <NumberInput
+                    value={game.ringers}
+                    onChange={(value) => setGame(member.id, index, { ringers: value })}
+                    className="border-transparent bg-transparent px-1 py-1"
+                  />
+                </td>
+                <td className="px-1 py-1">
+                  <NumberInput
+                    value={game.shoes}
+                    onChange={(value) => setGame(member.id, index, { shoes: value })}
+                    className="border-transparent bg-transparent px-1 py-1"
+                  />
+                </td>
+                <td className="px-1 py-1">
+                  <select
+                    className="ld-input appearance-none border-transparent bg-transparent px-0.5 py-1 text-center"
+                    value={game.result}
+                    onChange={(e) =>
+                      setGame(member.id, index, { result: e.target.value as GameResult })
+                    }
+                    aria-label={`${member.name} game ${index + 1} result`}
+                  >
+                    {resultOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td className="px-0.5 py-1 text-center">
+                  <button
+                    onClick={() => removeGame(member.id, index)}
+                    className="cursor-pointer p-1 text-slate-400 hover:text-red-700"
+                    aria-label={`Remove ${member.name} game ${index + 1}`}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </td>
+              </>
+            ) : (
+              <td colSpan={6} className="px-2 py-1.5 text-[12px] text-slate-500">
+                No game yet. Press Game to add one.
+              </td>
+            )}
+          </tr>
+        ))}
+      </Fragment>
     );
   };
 
@@ -225,9 +244,24 @@ export function WeeksPanel({
             onChange={(e) => setDate(e.target.value)}
           />
         </div>
+        <input
+          ref={csvPicker}
+          type="file"
+          accept=".csv,text/csv"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void importGames(file);
+          }}
+        />
         <Button onClick={addWeek}>
           <CalendarPlus className="size-4" />
           Add night
+        </Button>
+        <Button variant="outline" onClick={() => csvPicker.current?.click()}>
+          <FileUp className="size-4" />
+          Import games CSV
         </Button>
         {league.weeks.length > 0 ? (
           <Button variant="danger" onClick={removeWeek}>
@@ -237,88 +271,64 @@ export function WeeksPanel({
         ) : null}
       </div>
 
+      {notice ? (
+        <p className="border-l-2 border-emerald-600 bg-white px-4 py-2 text-sm text-slate-700">
+          {notice}
+        </p>
+      ) : null}
+
       {week ? (
         <>
           <div className="overflow-x-auto border border-slate-300 bg-white">
-            <table className="w-full min-w-[820px] border-collapse text-sm">
+            <table className="w-full min-w-[620px] border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-100 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">
                   <th className="px-3 py-2 text-left">Member</th>
-                  <th className="w-20 px-2 py-2 text-right">Points</th>
-                  <th className="w-20 px-2 py-2 text-right">Ringers</th>
-                  <th className="w-20 px-2 py-2 text-right">Shoes</th>
-                  <th className="w-16 px-2 py-2 text-right">Games</th>
-                  <th className="w-24 px-2 py-2 text-right">Hi pts</th>
-                  <th className="w-24 px-2 py-2 text-right">Hi rgrs</th>
-                  <th className="w-16 px-2 py-2 text-right">Won</th>
-                  <th className="w-16 px-2 py-2 text-right">Lost</th>
+                  <th className="w-10 px-1 py-2 text-center">Game</th>
+                  <th className="w-16 px-1 py-2 text-right">Points</th>
+                  <th className="w-16 px-1 py-2 text-right">Ringers</th>
+                  <th className="w-16 px-1 py-2 text-right">Shoes</th>
+                  <th className="w-12 px-1 py-2 text-center">W / L</th>
+                  <th className="w-8 px-1 py-2" />
                 </tr>
               </thead>
               <tbody>
-                {groups.map((group) => {
-                  const night = nightTotals(group.members);
-                  return (
-                    <Fragment key={group.key}>
-                      {group.title ? (
-                        <tr className="border-t border-slate-300 bg-slate-50">
-                          <td className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-700">
-                            {group.title}
-                          </td>
-                          <td className="px-1 py-1.5 text-right text-[12px] font-semibold tabular-nums">
-                            {night.points}
-                          </td>
-                          <td className="px-1 py-1.5 text-right text-[12px] font-semibold tabular-nums">
-                            {night.ringers}
-                          </td>
-                          <td className="px-1 py-1.5 text-right text-[12px] font-semibold tabular-nums">
-                            {night.shoes}
-                          </td>
-                          <td className="px-1 py-1.5 text-right text-[12px] font-semibold tabular-nums">
-                            {night.games}
-                          </td>
-                          <td colSpan={4} className="px-2 py-1.5 text-right text-[10px] uppercase tracking-[0.1em] text-slate-500">
-                            Team night
-                          </td>
-                        </tr>
-                      ) : null}
-                      {group.members.map(row)}
-                    </Fragment>
-                  );
-                })}
+                {groups.map((group) => (
+                  <Fragment key={group.key}>
+                    {group.title ? (
+                      <tr className="border-t border-slate-300 bg-slate-50">
+                        <td
+                          colSpan={7}
+                          className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-700"
+                        >
+                          {group.title}
+                        </td>
+                      </tr>
+                    ) : null}
+                    {group.members.map(memberRows)}
+                  </Fragment>
+                ))}
                 {league.members.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-3 py-8 text-center text-sm text-slate-500">
+                    <td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-500">
                       Add members before the first night.
                     </td>
                   </tr>
                 ) : null}
               </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-slate-300 bg-slate-50 text-[12px] font-semibold">
-                  <td className="px-3 py-2">Night totals</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{totals.points}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{totals.ringers}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{totals.shoes}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{totals.games}</td>
-                  <td colSpan={4} />
-                </tr>
-              </tfoot>
             </table>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="outline" onClick={fillShoes}>
-              Fill shoes ({league.shoesPerGame} a game)
-            </Button>
-            <p className="max-w-2xl text-[11px] leading-5 text-slate-500">
-              A night holds up to 3 games: set Games, then Fill shoes puts in games × shoes per
-              game. Hi pts and hi rgrs are this night's best game. Only a better game replaces
-              the season high.
-              {league.format === "Doubles"
-                ? " Won and lost count once for a team, so enter them on one partner's row."
-                : ""}
-            </p>
-          </div>
+          <p className="max-w-2xl text-[11px] leading-5 text-slate-500">
+            Each game is one row: its own points, ringers, shoes and win or loss. A night holds
+            up to {GAMES_PER_NIGHT} games. A new game starts with {league.shoesPerGame} shoes.
+            A no-show is a loss with 0 shoes. Import games CSV reads the games file
+            LPHC-STATS writes for a date range: one row is one game, and each date becomes a
+            night.
+            {league.format === "Doubles"
+              ? " In doubles the partners sit under their team name, and a win or a loss counts once for the team."
+              : ""}
+          </p>
         </>
       ) : (
         <div className="border border-dashed border-slate-300 px-6 py-14 text-center">

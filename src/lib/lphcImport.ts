@@ -7,9 +7,14 @@
  * member and the history rows of one session become a week.
  *
  * Playoff and tournament games are left out, as LPHC leaves them out of the
- * league standings. A no-show stays in as three losses and no shoes thrown.
+ * league standings. A no-show stays in as a loss with no shoes thrown, and no
+ * game row of its own, so it is not counted as a game.
+ *
+ * One history row is one game: it becomes one game row on the member's night, as
+ * a night holds up to three games.
  */
 import {
+  GAMES_PER_NIGHT,
   blankScore,
   dayLabel,
   type League,
@@ -187,22 +192,17 @@ export function readLphcBackup(text: string): League[] {
         const member = memberFor({ name: row.player });
         if (!member) continue;
         const score = scores[member.id] ?? blankScore();
-        const points = Number(row.score ?? 0) || 0;
-        const ringers = Number(row.ringers ?? 0) || 0;
         const declared = Number(row.shoes);
         const thrown = Number.isFinite(declared) && declared > 0 ? declared : shoes;
-
-        score.points += points;
-        score.ringers += ringers;
-        score.shoes += row.isNoShow ? 0 : thrown;
-        // One history row is one game, and a night holds up to three.
-        if (!row.isNoShow) score.games += 1;
         const result = String(row.result ?? "").toUpperCase();
-        if (result === "W") score.won += 1;
-        else if (result === "L") score.lost += 1;
-        if (points > score.hiPoints) {
-          score.hiPoints = points;
-          score.hiRingers = ringers;
+
+        if (score.games.length < GAMES_PER_NIGHT) {
+          score.games.push({
+            points: row.isNoShow ? 0 : Number(row.score ?? 0) || 0,
+            ringers: row.isNoShow ? 0 : Number(row.ringers ?? 0) || 0,
+            shoes: row.isNoShow ? 0 : thrown,
+            result: result === "W" ? "W" : result === "L" ? "L" : "",
+          });
         }
         scores[member.id] = score;
       }
