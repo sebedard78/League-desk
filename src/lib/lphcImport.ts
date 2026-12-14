@@ -11,7 +11,8 @@
  * game row of its own, so it is not counted as a game.
  *
  * One history row is one game: it becomes one game row on the member's night, as
- * a night holds up to three games.
+ * a night holds up to three games. LPHC gives every team or every game its own
+ * session id, so a week is grouped by the date of the games, not by the session.
  */
 import {
   GAMES_PER_NIGHT,
@@ -40,6 +41,7 @@ type LphcGame = {
   ringers?: number;
   result?: string;
   sessionId?: string | number | null;
+  gameNum?: number;
   mode?: string;
   date?: string;
   shoes?: number;
@@ -74,16 +76,27 @@ function slug(text: string) {
     .replace(/^-+|-+$/g, "");
 }
 
-/** `12/8/2026` from LPHC, or an ISO date, or the timestamp of the game. */
-function isoDate(raw: string | undefined, fallback?: number) {
+/** `2026-12-08` from `12/8/2026` or an ISO date, or "" when there is none. */
+function dateText(raw: string | undefined) {
   const text = (raw ?? "").trim();
   const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
   if (us) {
     const [, month, day, year] = us;
     return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
   }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
-  if (fallback && Number.isFinite(fallback)) return new Date(fallback).toISOString().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+}
+
+/** The day of a game: its date, or the day of its timestamp, or "". */
+function gameDate(game: LphcGame) {
+  const stated = dateText(game.date);
+  if (stated) return stated;
+  const at = Number(game.timestamp);
+  if (Number.isFinite(at) && at > 0) return new Date(at).toISOString().slice(0, 10);
+  return "";
+}
+
+function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
@@ -171,20 +184,26 @@ export function readLphcBackup(text: string): League[] {
       }
     }
 
-    // Group the games by session: one session is one night on the sheets.
-    const groups = new Map<string, LphcGame[]>();
+    // One date is one night on the sheets. LPHC writes a session id for every
+    // team or every game, so the session id alone would make a week per team.
+    // A row with no date falls back to its session id.
+    const groups = new Map<string, { date: string; rows: LphcGame[] }>();
     for (const game of modeGames) {
-      const key =
-        game.sessionId === null || game.sessionId === undefined
-          ? `game-${game.timestamp ?? 0}`
-          : String(game.sessionId);
+      const date = gameDate(game);
+      const key = date
+        ? `date:${date}`
+        : `session:${game.sessionId ?? game.timestamp ?? 0}`;
       const held = groups.get(key);
-      if (held) held.push(game);
-      else groups.set(key, [game]);
+      if (held) held.rows.push(game);
+      else groups.set(key, { date, rows: [game] });
     }
 
     const weeks: LeagueWeek[] = [];
-    for (const [sessionId, rows] of groups) {
+    for (const [key, group] of groups) {
+      // The games of a night go in their own order, not the file's.
+      const rows = [...group.rows].sort(
+        (a, b) => (Number(a.gameNum) || 0) - (Number(b.gameNum) || 0),
+      );
       const scores: Record<string, WeekScore> = {};
       for (const member of members) scores[member.id] = blankScore();
 
@@ -207,9 +226,9 @@ export function readLphcBackup(text: string): League[] {
         scores[member.id] = score;
       }
 
-      const date = isoDate(rows[0]?.date, rows[0]?.timestamp);
+      const date = group.date || today();
       weeks.push({
-        id: `lphc-${mode.toLowerCase()}-w-${slug(sessionId) || "night"}`,
+        id: `lphc-${mode.toLowerCase()}-w-${slug(group.date || key) || "night"}`,
         date,
         label: dayLabel(date),
         scores,
