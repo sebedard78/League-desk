@@ -188,6 +188,7 @@ export function NhpaSheet({ league }: { league: League }) {
             <th className={cell}>5</th>
             <th className={cell}>6</th>
             <th className={cell}>7</th>
+            <th className={cell} rowSpan={2} style={{ width: "30px" }}>Elig</th>
           </tr>
           <tr style={{ fontSize: "5pt", background: "#eee" }}>
             <th className={cell} style={{ width: "70px" }}>Last</th>
@@ -215,16 +216,17 @@ export function NhpaSheet({ league }: { league: League }) {
                 <td className={cell} style={{ textAlign: "right" }}>{row.highGamePoints}</td>
                 <td className={cell} style={{ textAlign: "right" }}>{row.shoes}</td>
                 <td className={cell} style={{ textAlign: "right" }}>{row.ringers}</td>
-                <td className={cell} style={{ textAlign: "right" }}>{percent(row.member.startAverage)}</td>
+                <td className={cell} style={{ textAlign: "right" }}>{percent(row.prevHighPercent)}</td>
                 <td className={cell} style={{ textAlign: "right" }}>{percent(row.highGamePercent)}</td>
                 <td className={cell} style={{ textAlign: "right" }}>{percent(row.finalPercent)}</td>
+                <td className={cell} style={{ textAlign: "center" }}>{row.elig ? "Y" : ""}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
 
-      <div style={{ fontSize: "6.5pt", fontWeight: 700, marginTop: "6px", display: "flex", gap: "18px" }}>
+      <div style={{ fontSize: "6.5pt", fontWeight: 700, marginTop: "6px", display: "flex", flexWrap: "wrap", gap: "4px 18px" }}>
         <span>1. Total League Pts, No Handicap</span>
         <span>2. High Game Points, No Handicap</span>
         <span>3. Total League Shoes</span>
@@ -232,6 +234,7 @@ export function NhpaSheet({ league }: { league: League }) {
         <span>5. Previous High Game %</span>
         <span>6. Current Season High Game %</span>
         <span>7. Final Ringer %</span>
+        <span>Elig: if higher patch earned, mark Y</span>
       </div>
 
       <div style={{ marginTop: "18px", fontSize: "8pt", fontWeight: 700, display: "flex", justifyContent: "space-between" }}>

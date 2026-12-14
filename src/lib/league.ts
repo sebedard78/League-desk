@@ -52,6 +52,14 @@ export type LeagueMember = {
   /** Previous high game: points and ringers, no handicap. */
   highGamePoints: number;
   highGameRingers: number;
+  /**
+   * Previous high game ringer percent, as the NHPA sheet keeps it. It is sent to
+   * eShoe as `PrevGamePercent` and printed in column 5 of the sheet. A better
+   * night this season does not change it.
+   */
+  prevHighGamePercent: number;
+  /** The NHPA sheet's Elig mark: the player earned a higher patch. Printed as Y. */
+  elig: boolean;
   active: boolean;
 };
 
@@ -220,6 +228,7 @@ export function createMember(input: {
   startAverage?: number;
   highGamePoints?: number;
   highGameRingers?: number;
+  prevHighGamePercent?: number;
 }): LeagueMember {
   return {
     id: newId("player"),
@@ -230,6 +239,8 @@ export function createMember(input: {
     startAverage: Number(input.startAverage ?? 0),
     highGamePoints: Number(input.highGamePoints ?? 0),
     highGameRingers: Number(input.highGameRingers ?? 0),
+    prevHighGamePercent: Number(input.prevHighGamePercent ?? 0),
+    elig: false,
     active: true,
   };
 }
@@ -286,6 +297,8 @@ export function withDefaults(league: League): League {
       active: member.active !== false,
       highGamePoints: Number(member.highGamePoints ?? 0),
       highGameRingers: Number(member.highGameRingers ?? 0),
+      prevHighGamePercent: Number(member.prevHighGamePercent ?? 0),
+      elig: member.elig === true,
     })),
     weeks: (league.weeks ?? []).map((week) => ({
       ...week,
@@ -329,6 +342,10 @@ export type Standing = {
   highGamePoints: number;
   highGameRingers: number;
   highGamePercent: number;
+  /** The previous high game ringer percent from the NHPA sheet. */
+  prevHighPercent: number;
+  /** The NHPA sheet's Elig mark. */
+  elig: boolean;
   /** Ringer percent over the season, or the entering average before a night. */
   finalPercent: number;
 };
@@ -398,6 +415,8 @@ export function memberTotals(league: League, includePlayoffs = true): Standing[]
       highGamePoints,
       highGameRingers,
       highGamePercent,
+      prevHighPercent: member.prevHighGamePercent || 0,
+      elig: member.elig === true,
       finalPercent: shoes > 0 ? ringerPercent : member.startAverage,
     };
   });
@@ -473,6 +492,7 @@ function teamTotals(league: League, members: Standing[]): Standing {
   const gameShoes = shoesPerGame * Math.max(1, members.length);
   const highGamePercent = highGamePoints > 0 ? (highGameRingers / gameShoes) * 100 : 0;
   const averages = members.map((row) => row.member.startAverage).filter((value) => value > 0);
+  const previous = members.map((row) => row.member.prevHighGamePercent).filter((value) => value > 0);
 
   return {
     key: `team:${teamSlug(teamName)}`,
@@ -497,6 +517,11 @@ function teamTotals(league: League, members: Standing[]): Standing {
     highGamePoints,
     highGameRingers,
     highGamePercent,
+    prevHighPercent:
+      previous.length > 0
+        ? previous.reduce((sum, value) => sum + value, 0) / previous.length
+        : 0,
+    elig: members.some((row) => row.member.elig),
     finalPercent:
       shoes > 0
         ? ringerPercent

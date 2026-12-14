@@ -96,11 +96,12 @@ export function SendPanel({
         <p className="mt-2 text-[13px] leading-6 text-slate-600">
           {payload.Players.length} player{payload.Players.length === 1 ? "" : "s"} with a night
           in the book. Class, rank, wins and losses are sent as null, the way HSMaster sent a
-          league. Every other value goes as a string.
+          league. Previous % is the previous high game ringer percent from the NHPA sheet.
+          Every other value goes as a string.
         </p>
 
         <div className="mt-4 overflow-x-auto border border-slate-200">
-          <table className="w-full min-w-[620px] border-collapse text-[12px]">
+          <table className="w-full min-w-[680px] border-collapse text-[12px]">
             <thead>
               <tr className="bg-slate-50 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                 <th className="px-2 py-1.5 text-left">Player</th>
@@ -110,6 +111,7 @@ export function SendPanel({
                 <th className="px-2 py-1.5 text-right">Ringers</th>
                 <th className="px-2 py-1.5 text-right">Hi game</th>
                 <th className="px-2 py-1.5 text-right">Hi %</th>
+                <th className="px-2 py-1.5 text-right">Prev %</th>
               </tr>
             </thead>
             <tbody>
@@ -122,11 +124,12 @@ export function SendPanel({
                   <td className="px-2 py-1.5 text-right tabular-nums">{player.Ringers}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{player.HiGamePoints}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{player.HiGamePercent}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{player.PrevGamePercent}</td>
                 </tr>
               ))}
               {payload.Players.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-2 py-6 text-center text-slate-500">
+                  <td colSpan={8} className="px-2 py-6 text-center text-slate-500">
                     No scores yet. Add a night before sending.
                   </td>
                 </tr>

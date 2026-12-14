@@ -14,6 +14,9 @@
  * One history row is one game: it becomes one game row on the member's night, and
  * a night holds every game it finds. LPHC gives every team or every game its own
  * session id, so a week is grouped by the date of the games, not by the session.
+ *
+ * The previous high game comes in too, because LPHC keeps it on the NHPA sheet.
+ * The ringers are enough to work out the percent the sheet prints in column 5.
  */
 import {
   blankScore,
@@ -64,6 +67,124 @@ const MODES = [
 
 /** Names LPHC writes into a slot with no player in it. */
 const JUNK = new Set(["bye", "dummy"]);
+
+/** Keys compare without case or punctuation, so `prevHighGamePct` matches too. */
+function flatKey(key: string) {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** The names LPHC may keep the previous high game under. */
+const PREV_PERCENT_KEYS = [
+  "prevHighGamePercent",
+  "previousHighGamePercent",
+  "prevHighGamePct",
+  "previousHighGamePct",
+  "prevHighPercent",
+  "previousHighPercent",
+  "prevHighRingersPercent",
+  "previousHighGameRingersPercent",
+  "prevHighGameRingerPercent",
+  "previousHighGameRingerPercent",
+  "prevHighGameRingersPct",
+  "previousHighGameRingerPct",
+  "prevRingerPercent",
+  "previousHighRingerPercent",
+  "previousRingerPercent",
+  "prevGamePercent",
+  "previousGamePercent",
+];
+const PREV_RINGER_KEYS = [
+  "prevHighGameRingers",
+  "previousHighGameRingers",
+  "prevHighRingers",
+  "previousHighRingers",
+  "prevRingers",
+  "previousRingers",
+  "highGameRingers",
+];
+const PREV_POINT_KEYS = [
+  "prevHighGamePoints",
+  "previousHighGamePoints",
+  "prevHighPoints",
+  "previousHighPoints",
+  "prevGamePoints",
+  "highGamePoints",
+];
+
+/**
+ * The names a key may go by, beyond the exact ones: a key the sheet spells out,
+ * like "Previous High Game Ringer %", counts too.
+ */
+function sheetKey(kind: "percent" | "ringers" | "points") {
+  return (flat: string) => {
+    if (!/^(prev|previous)/.test(flat)) return false;
+    const high = /high|game/.test(flat);
+    if (kind === "percent") {
+      if (/percent|pct/.test(flat)) return true;
+      // "…High Game Ringer %" keeps no word for percent once the sign is gone,
+      // and a count is spelled "Ringers", so a lone "Ringer" is the percent.
+      return high && /ringer/.test(flat) && !/ringers/.test(flat);
+    }
+    if (kind === "ringers") return high && /ringers/.test(flat);
+    return high && /points?/.test(flat);
+  };
+}
+
+/** The first positive number kept under one of these names, or 0. */
+function numberFor(
+  source: Record<string, unknown>,
+  names: string[],
+  also?: (flat: string) => boolean,
+) {
+  const wanted = new Set(names.map(flatKey));
+  for (const [key, value] of Object.entries(source)) {
+    if (!wanted.has(flatKey(key)) && !also?.(flatKey(key))) continue;
+    const number = Number(value);
+    if (Number.isFinite(number) && number > 0) return number;
+  }
+  return 0;
+}
+
+/** A percent as LPHC keeps it: 52.3, or 0.523 for the same value. */
+function asPercent(value: number) {
+  return value > 0 && value <= 1 ? value * 100 : value;
+}
+
+/** A player entry and the plain objects under it, two levels deep. */
+function objectsIn(value: Record<string, unknown>, depth = 2): Record<string, unknown>[] {
+  const found = [value];
+  if (depth <= 0) return found;
+  for (const child of Object.values(value)) {
+    if (child && typeof child === "object" && !Array.isArray(child)) {
+      found.push(...objectsIn(child as Record<string, unknown>, depth - 1));
+    }
+  }
+  return found;
+}
+
+/**
+ * The previous high game the NHPA sheet keeps for a player: its points, its
+ * ringers and the ringer percent the sheet prints. LPHC may keep only the
+ * percent, or only the ringers and the shoes a game, so the percent is worked
+ * out from the ringers when it is missing.
+ */
+function previousHigh(raw: LphcPlayer, shoesPerGame: number) {
+  const sources = objectsIn(raw as Record<string, unknown>);
+  const pick = (names: string[], kind: "percent" | "ringers" | "points") =>
+    sources.reduce((found, source) => found || numberFor(source, names, sheetKey(kind)), 0);
+
+  const stated = pick(PREV_PERCENT_KEYS, "percent");
+  const ringers = pick(PREV_RINGER_KEYS, "ringers");
+  const points = pick(PREV_POINT_KEYS, "points");
+  const percent =
+    stated > 0
+      ? asPercent(stated)
+      : ringers > 0 && shoesPerGame > 0
+        ? (ringers / shoesPerGame) * 100
+        : 0;
+
+  return { points, ringers, percent };
+}
 
 function nameKey(name: string) {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
@@ -145,6 +266,10 @@ export function readLphcBackup(text: string): League[] {
     });
     if (!Array.isArray(roster) && modeGames.length === 0) continue;
 
+    // The sheet settings and the previous high game both need the shoes a game.
+    const cfg = parsed.nhpa?.[mode] ?? {};
+    const shoesPerGame = Number(cfg.shoesPerGame) || shoes;
+
     const members: LeagueMember[] = [];
     const memberFor = (raw: LphcPlayer, team = "") => {
       const name = (raw.name ?? "").trim();
@@ -155,6 +280,7 @@ export function readLphcBackup(text: string): League[] {
         if (team && !held.team) held.team = team;
         return held;
       }
+      const previous = previousHigh(raw, shoesPerGame);
       const member: LeagueMember = {
         id: `lphc-${mode.toLowerCase()}-${slug(key)}`,
         name,
@@ -162,8 +288,10 @@ export function readLphcBackup(text: string): League[] {
         division: String(raw.category ?? "").trim(),
         team,
         startAverage: Number(raw.startAvg ?? raw.startAverage ?? 0) || 0,
-        highGamePoints: 0,
-        highGameRingers: 0,
+        highGamePoints: previous.points,
+        highGameRingers: previous.ringers,
+        prevHighGamePercent: previous.percent,
+        elig: false,
         active: true,
       };
       members.push(member);
@@ -244,7 +372,6 @@ export function readLphcBackup(text: string): League[] {
 
     if (members.length === 0) continue;
 
-    const cfg = parsed.nhpa?.[mode] ?? {};
     const club = String(cfg.clubName ?? "").trim();
     const now = Date.now();
     leagues.push({
@@ -256,7 +383,7 @@ export function readLphcBackup(text: string): League[] {
       state: String(cfg.state ?? "").trim(),
       director: String(cfg.director ?? "").trim(),
       handicapPercent: 0,
-      shoesPerGame: Number(cfg.shoesPerGame) || shoes,
+      shoesPerGame,
       format,
       cancellation: String(cfg.cancellation ?? "").trim(),
       startDate: isoField(cfg.startDate),

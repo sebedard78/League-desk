@@ -3,8 +3,11 @@
  *
  * HSMaster posts to `/api/eventresults` with a 7 digit Event ID, a 6 digit Token
  * and one row per player. Every value goes as a JSON string, even numbers; the
- * class, rank, wins and losses are null for a league, and `PrevGamePercent` is
- * always null. A league's totals are summed from the weekly scores.
+ * class, rank, wins and losses are null for a league. A league's totals are summed
+ * from the weekly scores.
+ *
+ * `PrevGamePercent` is the previous high game ringer percent: the value the NHPA
+ * sheet keeps in column 5, which LPHC-STATS holds and the backup brings in.
  */
 import { memberTotals, type League } from "./league";
 
@@ -20,7 +23,7 @@ export type SendPlayer = {
   Losses: null;
   HiGamePercent: string;
   HiGamePoints: string;
-  PrevGamePercent: null;
+  PrevGamePercent: string;
 };
 
 export type SendPayload = {
@@ -73,7 +76,7 @@ export function buildPayload(league: League, eventId: string, token: string): Se
       Losses: null,
       HiGamePercent: row.highGamePercent.toFixed(2),
       HiGamePoints: String(row.highGamePoints),
-      PrevGamePercent: null,
+      PrevGamePercent: row.prevHighPercent.toFixed(2),
     })),
   };
 }
