@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { BackupPanel } from "@/components/BackupPanel";
 import { Button, Field, TextInput } from "@/components/Field";
-import { LeagueMark } from "@/components/LeagueMark";
 import { dayLabel } from "@/lib/league";
 import { openACopy, saveACopy, importLeagues, useCreateLeague, useDeleteLeague, useLeagues } from "@/lib/leagueStore";
 import { readLphcBackup } from "@/lib/lphcImport";
@@ -88,12 +87,12 @@ export default function Leagues() {
     <div className="min-h-screen">
       <header className="no-print border-b border-slate-300/70 bg-white/60">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-5 py-4 sm:px-8">
-          <Link
-            to="/leagues"
-            className="flex items-center gap-3 text-[13px] font-semibold uppercase tracking-[0.3em] text-slate-700"
-          >
-            <LeagueMark className="size-9" />
-            League desk
+          <Link to="/leagues" className="flex items-center gap-3">
+            <img
+              src="/logo.webp"
+              alt="League Desk"
+              className="h-11 w-auto sm:h-12"
+            />
           </Link>
           <span className="hidden text-[11px] uppercase tracking-[0.18em] text-slate-500 md:inline">
             NHPA league book

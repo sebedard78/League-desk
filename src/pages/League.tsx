@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowLeft } from "lucide-react";
-import { LeagueMark } from "@/components/LeagueMark";
 import { MembersPanel } from "@/components/MembersPanel";
 import { NhpaSheet, StandingsSheet, StatsSheet } from "@/components/PrintSheets";
 import { SendPanel } from "@/components/SendPanel";
@@ -79,7 +78,7 @@ export default function LeaguePage() {
 
       <div className="no-print mx-auto w-full max-w-6xl px-5 pt-8 pb-20 sm:px-8">
         <div className="flex flex-wrap items-center gap-3">
-          <LeagueMark className="size-8" />
+          <img src="/logo.webp" alt="League Desk" className="h-10 w-auto" />
           <h1 className="text-2xl font-light tracking-tight sm:text-3xl">{league.name}</h1>
           {league.sanctionId ? (
             <span className="border border-slate-300 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">
