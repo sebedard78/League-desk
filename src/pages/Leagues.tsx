@@ -91,7 +91,7 @@ export default function Leagues() {
             <img
               src="/logo.webp"
               alt="League Desk"
-              className="h-11 w-auto sm:h-12"
+              className="h-12 w-auto sm:h-14"
             />
           </Link>
           <span className="hidden text-[11px] uppercase tracking-[0.18em] text-slate-500 md:inline">
